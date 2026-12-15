@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterator
 from typing import override
 
 from pygoerrors.helpers import Nil, NilType
@@ -20,32 +20,26 @@ def new(message: str) -> Error:
     return stringError(message)
 
 
-def _is(err: Error, target: Error) -> bool:
-    """
-    Check if the error is the same. This uses unwrap to recursively unwrap the error
+def _walk_errors(err: Error) -> Iterator[Error]:
+    pending = [err]
+    # Keep references so newly unwrapped objects cannot reuse a visited ID.
+    seen: dict[int, Error] = {}
+    while pending:
+        current = pending.pop()
+        if isinstance(current, NilType) or id(current) in seen:
+            continue
+        seen[id(current)] = current
+        yield current
 
-    Args:
-        err: The error to compare
-        target: The target error to look for
-
-    Returns:
-        Whether the error is the same
-    """
-    while True:
-        if err == target:
-            return True
-
-        if isinstance(err, WrappedError):
-            err = err.unwrap()
-            if not err:
-                return False
-        else:
-            return False
+        if isinstance(current, jsonError):
+            pending.extend(reversed(current.errors))
+        elif isinstance(current, WrappedError):
+            pending.append(current.unwrap())
 
 
 def is_(err: Error, target: Error) -> bool:
     """
-    Check if the error is the same. This uses unwrap to recursively unwrap the error
+    Check whether an error or any of its wrapped or joined errors matches the target
 
     Args:
         err: The error to compare
@@ -54,15 +48,15 @@ def is_(err: Error, target: Error) -> bool:
     Returns:
         Whether the error is the same
     """
-    if not err or not target:
-        return err == target
+    if isinstance(err, NilType) or isinstance(target, NilType):
+        return isinstance(err, NilType) and isinstance(target, NilType)
 
-    return _is(err, target)
+    return any(current == target for current in _walk_errors(err))
 
 
 def as_[T: Error](err: Error, target: type[T]) -> T | NilType:
     """
-    Return the error as the target type
+    Return the first wrapped or joined error (including the root) of the target type
 
     Args:
         err: The error to convert as the target type
@@ -71,19 +65,10 @@ def as_[T: Error](err: Error, target: type[T]) -> T | NilType:
     Returns:
         The error as the target type
     """
-    if not err:
-        return Nil
-
-    while True:
-        if isinstance(err, target):
-            return err
-
-        if isinstance(err, WrappedError):
-            err = err.unwrap()
-            if not err:
-                return Nil
-        else:
-            return Nil
+    for current in _walk_errors(err):
+        if isinstance(current, target):
+            return current
+    return Nil
 
 
 def join(*errs: Error) -> Error:
@@ -96,10 +81,9 @@ def join(*errs: Error) -> Error:
     Returns:
         The joined errors
     """
-    filtered_errors = filter(lambda e: e, errs)
-    errors = list(filtered_errors)
+    errors = [err for err in errs if not isinstance(err, NilType)]
 
-    if len(errors) == 0:
+    if not errors:
         return Nil
 
     return jsonError(errors)
@@ -115,12 +99,12 @@ class stringError(Error):
 
 
 class jsonError(Error):
-    def __init__(self, errs: Iterable[Error]):
-        self.__errs = errs
+    def __init__(self, errs: list[Error]):
+        self.errors = errs
 
     @override
     def error(self) -> str:
-        return "\n".join(e.error() for e in self.__errs)
+        return "\n".join(e.error() for e in self.errors)
 
 
 class wrappedError(Error, WrappedError):
