@@ -1,4 +1,3 @@
-import time
 from collections.abc import Iterable, MutableMapping
 
 import cachetools
@@ -94,18 +93,18 @@ def test_cache_ok_default_cache_is_per_function() -> None:
 
 def test_cache_ok_decorator_with_ttl() -> None:
     calls = 0
+    now = 0
 
-    @pygoerrors.cache_ok(cache=cachetools.TTLCache(128, 0.1))
+    @pygoerrors.cache_ok(cache=cachetools.TTLCache(128, 10, timer=lambda: now))
     def other_function(test: int) -> pygoerrors.Result[int]:
         nonlocal calls
         calls += 1
         return test, pygoerrors.Nil
 
-    _, err = other_function(10)
-    _, err = other_function(10)
-    time.sleep(0.1)
-    _, err = other_function(10)
-    _, err = other_function(10)
-
-    assert not err
+    assert other_function(10) == (10, pygoerrors.Nil)
+    now = 9
+    assert other_function(10) == (10, pygoerrors.Nil)
+    assert calls == 1
+    now = 10
+    assert other_function(10) == (10, pygoerrors.Nil)
     assert calls == 2
