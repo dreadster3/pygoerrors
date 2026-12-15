@@ -46,6 +46,6 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3.5"
-ruff = "^0.11.6"
+ruff = "^0.17.0"
 mypy = "^1.15.0"
 types-cachetools = "^6.0.0.20250525"
