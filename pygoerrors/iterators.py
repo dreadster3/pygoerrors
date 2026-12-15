@@ -23,7 +23,7 @@ class ErrorIterable[T: object](Iterable[T]):
             return self.__iterator.__next__()
         except StopIteration:
             raise
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Expose iterator failures via err().
             self.__error = new(str(e))
             raise StopIteration
 

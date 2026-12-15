@@ -120,7 +120,7 @@ class jsonError(Error):
 
     @override
     def error(self) -> str:
-        return "\n".join(map(lambda e: e.error(), self.__errs))
+        return "\n".join(e.error() for e in self.__errs)
 
 
 class wrappedError(Error, WrappedError):

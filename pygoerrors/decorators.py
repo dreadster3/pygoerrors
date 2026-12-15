@@ -1,6 +1,6 @@
 import functools
-from collections.abc import Iterable, MutableMapping
-from typing import Any, Callable, cast
+from collections.abc import Callable, Iterable, MutableMapping
+from typing import Any, cast
 
 import cachetools
 
@@ -25,7 +25,7 @@ def to_errors[T: object, **P](func: Callable[P, T]) -> Callable[P, tuple[T, Erro
     def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
         try:
             return func(*args, **kwargs), Nil
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Translate exceptions into error values.
             return cast(T, None), new(str(e))
 
     return wrapped
@@ -52,13 +52,13 @@ def to_errors_iterable[T: object, **P](
 
 
 def cache_ok[T: object, **P](
-    cache: MutableMapping[Any, Any] = {},
+    cache: MutableMapping[Any, Any] | None = None,
 ) -> Callable[[Callable[P, tuple[T, Error]]], Callable[P, tuple[T, Error]]]:
     """
     Cache the result of a function if the result is not an error.
 
     Args:
-        cache: The type of the cache. Can be used with `cachetools.{cache_type}`.
+        cache: Optional cache mapping. By default each function gets its own dictionary.
 
     Returns:
         Wrapped function
@@ -67,14 +67,13 @@ def cache_ok[T: object, **P](
     def decorator(
         func: Callable[P, tuple[T, Error]],
     ) -> Callable[P, tuple[T, Error]]:
-        cached = cachetools.cached(cache=cache, info=True)(func)
+        cached = cachetools.cached(cache=cache if cache is not None else {})(func)
 
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
             result, err = cached(*args, **kwargs)
             if err:
-                cached.cache.pop(cached.cache_key(*args, **kwargs))  # type: ignore # pyright: ignore[reportFunctionMemberAccess, reportAny]
-                return result, err
+                cached.cache.pop(cached.cache_key(*args, **kwargs), None)
             return result, err
 
         return wrapped
