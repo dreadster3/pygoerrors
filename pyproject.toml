@@ -3,7 +3,7 @@ name = "pygoerrors"
 version = "0.2.0"
 description = "Go like errors for Python"
 authors = [{ name = "dreadster3", email = "afonso.antunes@live.com.pt" }]
-license = "AGPL-3.0-only"
+license = "MIT"
 license-files = ["LICENSE"]
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12"
