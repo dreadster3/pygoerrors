@@ -1,6 +1,6 @@
 import functools
 from collections.abc import Callable, Iterable, MutableMapping
-from typing import Any, cast
+from typing import Any
 
 import cachetools
 
@@ -10,7 +10,7 @@ from pygoerrors.iterators import ErrorIterable
 from pygoerrors.protocols import Error
 
 
-def to_errors[T: object, **P](func: Callable[P, T]) -> Callable[P, tuple[T, Error]]:
+def to_errors[T: object, **P](func: Callable[P, T]) -> Callable[P, tuple[T | None, Error]]:
     """
     Wraps a function to make sure exceptions are returned as errors
 
@@ -18,15 +18,15 @@ def to_errors[T: object, **P](func: Callable[P, T]) -> Callable[P, tuple[T, Erro
         func: The function to wrap
 
     Returns:
-        The wrapped function
+        A wrapped function returning (value, Nil) on success or (None, error) on failure.
     """
 
     @functools.wraps(func)
-    def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
+    def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T | None, Error]:
         try:
             return func(*args, **kwargs), Nil
         except Exception as e:  # noqa: BLE001 - Translate exceptions into error values.
-            return cast(T, None), new(str(e))
+            return None, new(str(e))
 
     return wrapped
 
