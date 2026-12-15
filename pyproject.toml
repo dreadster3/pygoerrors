@@ -6,7 +6,7 @@ authors = [{ name = "dreadster3", email = "afonso.antunes@live.com.pt" }]
 license = { file = "LICENSE" }
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12"
-dependencies = ["cachetools (>=6.0.0,<7.0.0)"]
+dependencies = ["cachetools (>=8.0.5,<8.1.0)"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Operating System :: MacOS",
