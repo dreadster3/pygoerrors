@@ -120,6 +120,53 @@ def test_error_join():
     assert actual == expected
 
 
+def test_inspect_nested_joined_errors_in_order() -> None:
+    class SpecialError(pygoerrors.Error):
+        def error(self) -> str:
+            return "special"
+
+    first, second = SpecialError(), SpecialError()
+    other = pygoerrors.new("other")
+    joined = pygoerrors.join(other, pygoerrors.join(first, second))
+    wrapped = pygoerrors.errorf("outer: %w", joined)
+
+    assert wrapped.error() == "outer: other\nspecial\nspecial"
+    assert pygoerrors.is_(wrapped, other)
+    assert pygoerrors.is_(wrapped, first)
+    assert not pygoerrors.is_(wrapped, pygoerrors.new("missing"))
+    assert pygoerrors.as_(wrapped, SpecialError) is first
+
+
+def test_inspect_cyclic_and_equal_message_wrappers() -> None:
+    class Wrapper(pygoerrors.Error):
+        def __init__(self, cause: pygoerrors.Error):
+            self.cause = cause
+
+        def error(self) -> str:
+            return "wrapper"
+
+        def unwrap(self) -> pygoerrors.Error:
+            return self.cause
+
+    class MissingError(pygoerrors.Error):
+        def error(self) -> str:
+            return "missing"
+
+    leaf = pygoerrors.new("leaf")
+    inner = Wrapper(leaf)
+    outer = Wrapper(inner)
+    assert pygoerrors.is_(outer, leaf)
+
+    inner.cause = outer
+    assert not pygoerrors.is_(outer, leaf)
+    assert pygoerrors.as_(outer, MissingError) is pygoerrors.Nil
+    assert pygoerrors.is_(pygoerrors.join(outer, leaf), leaf)
+
+    outer.cause = outer
+    assert not pygoerrors.is_(outer, leaf)
+    assert pygoerrors.as_(outer, MissingError) is pygoerrors.Nil
+
+
 def test_error_join_some_Nil():
     err1 = pygoerrors.new("test1")
     err2 = pygoerrors.new("test2")
