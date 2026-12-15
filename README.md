@@ -18,6 +18,18 @@ Install the package using pip:
 pip install pygoerrors
 ```
 
+## Development
+
+Install [uv](https://docs.astral.sh/uv/) and [Task](https://taskfile.dev/), then run:
+
+```sh
+task install  # Sync dependencies from uv.lock
+task check    # Run Ruff, mypy, and pytest
+task build    # Build the wheel and source distribution
+```
+
+Run `task` to list all available tasks.
+
 ## 🧑‍💻 Usage
 
 ### Defining Custom Errors
@@ -65,6 +77,6 @@ assert wrapped_err.error() == "wrapped: base error"
 
 assert pygoerrors.is_(wrapped_err, MyErrorClass())
 
-instance = pygoerrors.as_(err, MyErrorClass)
+instance = pygoerrors.as_(wrapped_err, MyErrorClass)
 assert instance.error() == "base error"
 ```

@@ -8,8 +8,7 @@ calls_error = 0
 
 @pygoerrors.to_errors
 def non_error() -> int:
-    raise Exception("error")
-    return 10
+    raise RuntimeError("error")
 
 
 @pygoerrors.cache_ok(cache=cachetools.LRUCache(128))
