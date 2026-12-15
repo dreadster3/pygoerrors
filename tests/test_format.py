@@ -1,6 +1,29 @@
 from typing import override
 
+import pytest
+
 import pygoerrors
+
+
+@pytest.mark.parametrize(
+    ("format_str", "args", "expected"),
+    [
+        ("%s: %w", ("open",), "open: missing 100% (%s)"),
+        ("%d: %w: %s", (404, "open"), "404: missing 100% (%s): open"),
+        ("%%w %%%w", (), "%w %missing 100% (%s)"),
+    ],
+)
+def test_wrap_format_with_literal_error_message(
+    format_str: str, args: tuple[object, ...], expected: str,
+) -> None:
+    cause = pygoerrors.new("missing 100% (%s)")
+    result = pygoerrors.errorf(format_str, *args, cause)
+    assert result.error() == expected
+    assert pygoerrors.is_(result, cause)
+
+
+def test_escaped_wrap_verb() -> None:
+    assert pygoerrors.errorf("literal %%w").error() == "literal %w"
 
 
 def test_wrap_format():
