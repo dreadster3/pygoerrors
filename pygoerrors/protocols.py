@@ -9,7 +9,9 @@ class Error(Protocol):
 
     @override
     def __eq__(self, value: object, /) -> bool:
-        if not isinstance(value, Error):
+        from pygoerrors.helpers import NilType
+
+        if isinstance(value, NilType) or not isinstance(value, Error):
             return False
 
         return self.error() == value.error()

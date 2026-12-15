@@ -27,6 +27,37 @@ def test_error_bool_false():
     assert not bool(err)
 
 
+def test_empty_error_is_distinct_from_nil() -> None:
+    @pygoerrors.to_errors
+    def fail() -> int:
+        raise TimeoutError
+
+    for error in (pygoerrors.new(""), fail()[1]):
+        assert error
+        for sentinel in (pygoerrors.Nil, pygoerrors.NotSet):
+            assert not error.__eq__(sentinel)
+            assert not sentinel.__eq__(error)
+            assert not pygoerrors.is_(error, sentinel)
+            assert not pygoerrors.is_(sentinel, error)
+    assert pygoerrors.is_(pygoerrors.Nil, pygoerrors.NotSet)
+
+
+def test_false_valued_error_is_not_treated_as_nil() -> None:
+    class FalseError(pygoerrors.Error):
+        def error(self) -> str:
+            return "failed"
+
+        def __bool__(self) -> bool:
+            return False
+
+    error = FalseError()
+    wrapped = pygoerrors.errorf("wrapped: %w", error)
+    assert pygoerrors.is_(wrapped, error)
+    assert pygoerrors.as_(wrapped, FalseError) is error
+    assert pygoerrors.as_(error, FalseError) is error
+    assert pygoerrors.join(pygoerrors.Nil, error, pygoerrors.NotSet).error() == "failed"
+
+
 def test_error_is():
     err = pygoerrors.new("test")
     err2 = pygoerrors.new("test")

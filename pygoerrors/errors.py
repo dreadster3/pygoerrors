@@ -37,7 +37,7 @@ def _is(err: Error, target: Error) -> bool:
 
         if isinstance(err, WrappedError):
             err = err.unwrap()
-            if not err:
+            if isinstance(err, NilType):
                 return False
         else:
             return False
@@ -54,8 +54,8 @@ def is_(err: Error, target: Error) -> bool:
     Returns:
         Whether the error is the same
     """
-    if not err or not target:
-        return err == target
+    if isinstance(err, NilType) or isinstance(target, NilType):
+        return isinstance(err, NilType) and isinstance(target, NilType)
 
     return _is(err, target)
 
@@ -71,7 +71,7 @@ def as_[T: Error](err: Error, target: type[T]) -> T | NilType:
     Returns:
         The error as the target type
     """
-    if not err:
+    if isinstance(err, NilType):
         return Nil
 
     while True:
@@ -80,7 +80,7 @@ def as_[T: Error](err: Error, target: type[T]) -> T | NilType:
 
         if isinstance(err, WrappedError):
             err = err.unwrap()
-            if not err:
+            if isinstance(err, NilType):
                 return Nil
         else:
             return Nil
@@ -96,10 +96,9 @@ def join(*errs: Error) -> Error:
     Returns:
         The joined errors
     """
-    filtered_errors = filter(lambda e: e, errs)
-    errors = list(filtered_errors)
+    errors = [err for err in errs if not isinstance(err, NilType)]
 
-    if len(errors) == 0:
+    if not errors:
         return Nil
 
     return jsonError(errors)
