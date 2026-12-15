@@ -32,7 +32,11 @@ Run `task` to list all available tasks.
 
 ## Releasing
 
-Release Please opens a release PR from Conventional Commits on `main`. Use Conventional Commit PR titles when squash-merging. Approve the release PR’s workflow runs if GitHub asks. Merging the release PR creates the version tag and GitHub release, then builds from that tag and waits for approval in the `publish` environment before uploading to PyPI.
+Release Please opens a release PR from Conventional Commits on `main`. Use Conventional Commit PR titles when squash-merging. Approve the release PR’s workflow runs if GitHub asks.
+
+Release Please bumps the version in `pyproject.toml` but does not update `uv.lock`. Before merging, check out the release PR branch, run `uv lock`, and commit the updated lockfile to that branch. Repeat if Release Please changes the proposed version. Verify with `uv lock --check`.
+
+Merging the release PR creates the version tag and GitHub release, then builds from that tag and waits for approval in the `publish` environment before uploading to PyPI.
 
 One-time GitHub setup:
 
