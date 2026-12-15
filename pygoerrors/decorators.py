@@ -2,10 +2,10 @@ import functools
 from collections.abc import Callable, Iterable, MutableMapping
 from typing import Any, cast
 
-import cachetools
+from cachetools.keys import hashkey
 
 from pygoerrors.errors import new
-from pygoerrors.helpers import Nil
+from pygoerrors.helpers import Nil, NilType
 from pygoerrors.iterators import ErrorIterable
 from pygoerrors.protocols import Error
 
@@ -58,7 +58,7 @@ def cache_ok[T: object, **P](
     Cache the result of a function if the result is not an error.
 
     Args:
-        cache: Optional cache mapping. By default each function gets its own dictionary.
+        cache: Optional cache mapping. Keys are scoped to each decorated function.
 
     Returns:
         Wrapped function
@@ -67,14 +67,25 @@ def cache_ok[T: object, **P](
     def decorator(
         func: Callable[P, tuple[T, Error]],
     ) -> Callable[P, tuple[T, Error]]:
-        cached = cachetools.cached(cache=cache if cache is not None else {})(func)
+        mapping = cache if cache is not None else {}
+        namespace = object()
 
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
-            result, err = cached(*args, **kwargs)
-            if err:
-                cached.cache.pop(cached.cache_key(*args, **kwargs), None)
-            return result, err
+            key = hashkey(namespace, *args, **kwargs)  # type: ignore[arg-type]  # Cache arguments must be hashable.
+            try:
+                return mapping[key]
+            except KeyError:
+                pass
+
+            result = func(*args, **kwargs)
+            if isinstance(result[1], NilType):
+                try:
+                    mapping[key] = result
+                except ValueError:
+                    # Bounded caches may reject an item that does not fit.
+                    pass
+            return result
 
         return wrapped
 
