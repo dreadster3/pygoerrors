@@ -30,6 +30,17 @@ task build    # Build the wheel and source distribution
 
 Run `task` to list all available tasks.
 
+## Releasing
+
+Release Please opens a release PR from Conventional Commits on `main`. Use Conventional Commit PR titles when squash-merging. Approve the release PR’s workflow runs if GitHub asks. Merging the release PR creates the version tag and GitHub release, then builds from that tag and waits for approval in the `publish` environment before uploading to PyPI.
+
+One-time GitHub setup:
+
+1. In **Settings → Actions → General**, enable **Allow GitHub Actions to create and approve pull requests**.
+2. In **Settings → Environments → publish**, allow deployments from the `main` branch and keep the required reviewer. The workflow runs on `main` even though the package is built from the release tag. Keep the PyPI trusted publisher set to `release.yaml` and the `publish` environment.
+
+If publishing fails after the GitHub release is created, re-run the failed jobs in that release run instead of starting a new workflow run.
+
 ## 🧑‍💻 Usage
 
 ### Defining Custom Errors
