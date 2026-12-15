@@ -1,5 +1,6 @@
 import time
 from collections.abc import Iterable, MutableMapping
+from typing import assert_type
 
 import cachetools
 import pytest
@@ -17,13 +18,21 @@ def generator() -> Iterable[int]:
     raise RuntimeError("some error")
 
 
-def test_decorator():
+def test_decorator() -> None:
     wrapped = pygoerrors.to_errors(some_function)
 
-    _, err = wrapped()
+    result, err = assert_type(wrapped(), tuple[int | None, pygoerrors.Error])
 
-    assert err
+    assert result is None
     assert err.error() == "some error"
+
+
+def test_decorator_success() -> None:
+    @pygoerrors.to_errors
+    def add_one(value: int) -> int:
+        return value + 1
+
+    assert add_one(41) == (42, pygoerrors.Nil)
 
 
 def test_iterable_decorator():
