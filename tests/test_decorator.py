@@ -100,6 +100,50 @@ def test_cache_ok_default_cache_is_per_function() -> None:
     assert second() == (2, pygoerrors.Nil)
 
 
+@pytest.mark.parametrize("cache", [{}, cachetools.LRUCache(4)])
+def test_cache_ok_shared_cache_is_per_function(cache: MutableMapping[object, object]) -> None:
+    calls = []
+
+    @pygoerrors.cache_ok(cache=cache)
+    def first() -> pygoerrors.Result[int]:
+        calls.append("first")
+        return 1, pygoerrors.Nil
+
+    @pygoerrors.cache_ok(cache=cache)
+    def second() -> pygoerrors.Result[int]:
+        calls.append("second")
+        return 2, pygoerrors.Nil
+
+    for _ in range(2):
+        assert first() == (1, pygoerrors.Nil)
+        assert second() == (2, pygoerrors.Nil)
+
+    assert calls == ["first", "second"]
+
+
+def test_cache_failures_do_not_evict_successes() -> None:
+    class FalseError(pygoerrors.Error):
+        def error(self) -> str:
+            return "failed"
+
+        def __bool__(self) -> bool:
+            return False
+
+    calls = []
+    error = FalseError()
+
+    @pygoerrors.cache_ok(cache=cachetools.LRUCache(1))
+    def work(key: int) -> pygoerrors.Result[int]:
+        calls.append(key)
+        return key, error if key == 2 else pygoerrors.Nil
+
+    assert work(1)[1] is pygoerrors.Nil
+    assert work(2)[1] is error
+    assert work(1)[1] is pygoerrors.Nil
+    assert work(2)[1] is error
+    assert calls == [1, 2, 2]
+
+
 def test_cache_ok_decorator_with_ttl() -> None:
     calls = 0
     now = 0
