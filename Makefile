@@ -1,11 +1,10 @@
 lint:
-	ruff check .
-	mypy .
+	uv run --locked ruff check .
+	uv run --locked mypy .
 
 test:
-	pytest .
-
-	python examples/simple/main.py
-	python examples/wrap/main.py
+	uv run --locked pytest
+	uv run --locked python examples/simple/main.py
+	uv run --locked python examples/wrap/main.py
 
 all: lint test

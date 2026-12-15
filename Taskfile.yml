@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: "3"
+
+tasks:
+  default:
+    desc: List available tasks
+    cmd: task --list
+
+  install:
+    desc: Sync the development environment from uv.lock
+    cmd: uv sync --locked
+
+  lint:
+    desc: Run Ruff and mypy
+    cmds:
+      - uv run --locked ruff check .
+      - uv run --locked mypy .
+
+  test:
+    desc: Run pytest
+    cmd: uv run --locked pytest
+
+  check:
+    desc: Run lint and tests
+    cmds:
+      - task: lint
+      - task: test
+
+  build:
+    desc: Build the wheel and source distribution
+    cmd: uv build {{.CLI_ARGS}}

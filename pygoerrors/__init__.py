@@ -5,19 +5,16 @@ from .helpers import Nil, NotSet
 from .protocols import Error, Result
 
 __all__ = [
-    # types
     "Error",
     "Nil",
     "NotSet",
     "Result",
-    # core
-    "new",
-    "is_",
     "as_",
-    "join",
+    "cache_ok",
     "errorf",
-    # decorators
+    "is_",
+    "join",
+    "new",
     "to_errors",
     "to_errors_iterable",
-    "cache_ok",
 ]

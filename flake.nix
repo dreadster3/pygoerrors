@@ -23,9 +23,9 @@
         # system.
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
-            (python313.withPackages (ps: with ps; [ pytest mypy ]))
-            poetry
-            ruff
+            python313
+            uv
+            go-task
           ];
         };
 

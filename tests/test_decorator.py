@@ -1,20 +1,20 @@
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, MutableMapping
 
 import cachetools
+import pytest
 
 import pygoerrors
 
 
 def some_function() -> int:
-    raise Exception("some error")
+    raise RuntimeError("some error")
 
 
 def generator() -> Iterable[int]:
     yield 1
     yield 2
-    raise Exception("some error")
-    yield 3
+    raise RuntimeError("some error")
 
 
 def test_decorator():
@@ -39,10 +39,11 @@ def test_iterable_decorator():
     assert iterator.err().error() == "some error"
 
 
-def test_cache_error_decorator() -> None:
+@pytest.mark.parametrize("cache", [{}, cachetools.LRUCache(0)])
+def test_cache_error_decorator(cache: MutableMapping[object, object]) -> None:
     calls = 0
 
-    @pygoerrors.cache_ok(cache={})
+    @pygoerrors.cache_ok(cache=cache)
     def other_function(test: int) -> pygoerrors.Result[int]:
         nonlocal calls
         calls += 1
@@ -74,6 +75,21 @@ def test_cache_ok_decorator() -> None:
 
     assert not err
     assert calls == 1
+
+
+def test_cache_ok_default_cache_is_per_function() -> None:
+    cache_ok = pygoerrors.cache_ok()
+
+    @cache_ok
+    def first() -> pygoerrors.Result[int]:
+        return 1, pygoerrors.Nil
+
+    @cache_ok
+    def second() -> pygoerrors.Result[int]:
+        return 2, pygoerrors.Nil
+
+    assert first() == (1, pygoerrors.Nil)
+    assert second() == (2, pygoerrors.Nil)
 
 
 def test_cache_ok_decorator_with_ttl() -> None:
