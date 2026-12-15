@@ -46,7 +46,11 @@ def to_errors_iterable[T: object, **P](
 
     @functools.wraps(func)
     def wrapped(*args: P.args, **kwargs: P.kwargs) -> ErrorIterable[T]:
-        return ErrorIterable(func(*args, **kwargs))
+        try:
+            iterable = func(*args, **kwargs)
+        except Exception as e:  # noqa: BLE001 - Expose iterator failures via err().
+            return ErrorIterable((), error=new(str(e)))
+        return ErrorIterable(iterable)
 
     return wrapped
 
