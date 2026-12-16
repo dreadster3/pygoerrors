@@ -2,7 +2,7 @@ from collections.abc import Iterable, Iterator
 from typing import override
 
 from pygoerrors.errors import new
-from pygoerrors.helpers import Nil
+from pygoerrors.helpers import Nil, NilType
 from pygoerrors.protocols import Error
 
 
@@ -20,7 +20,7 @@ class ErrorIterable[T: object](Iterable[T]):
         return self
 
     def __next__(self) -> T:
-        if self.__error is not Nil:
+        if not isinstance(self.__error, NilType):
             raise StopIteration
 
         try:

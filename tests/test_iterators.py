@@ -1,6 +1,26 @@
 from collections.abc import Iterable, Iterator
 
-from pygoerrors import iterators, to_errors_iterable
+from pygoerrors import Error, NotSet, iterators, to_errors_iterable
+
+
+def test_error_iterable_accepts_not_set() -> None:
+    result = iterators.ErrorIterable([1, 2], error=NotSet)
+    assert list(result) == [1, 2]
+    assert result.err() is NotSet
+
+
+def test_error_iterable_stops_on_false_valued_error() -> None:
+    class FalseError(Error):
+        def error(self) -> str:
+            return "failure"
+
+        def __bool__(self) -> bool:
+            return False
+
+    error = FalseError()
+    result = iterators.ErrorIterable([1, 2], error=error)
+    assert list(result) == []
+    assert result.err() is error
 
 
 def test_error_iterable_decorator_with_factory_failure() -> None:
