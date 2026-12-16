@@ -104,7 +104,15 @@ class jsonError(Error):
 
     @override
     def error(self) -> str:
-        return "\n".join(e.error() for e in self.errors)
+        pending = list(reversed(self.errors))
+        messages: list[str] = []
+        while pending:
+            current = pending.pop()
+            if type(current) is jsonError:
+                pending.extend(reversed(current.errors))
+            else:
+                messages.append(current.error())
+        return "\n".join(messages)
 
 
 class wrappedError(Error, WrappedError):

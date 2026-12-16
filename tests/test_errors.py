@@ -120,6 +120,17 @@ def test_error_join():
     assert actual == expected
 
 
+def test_deep_join_renders_and_can_be_inspected() -> None:
+    leaf = pygoerrors.new("leaf")
+    wrapped = pygoerrors.errorf("context: %w", leaf)
+    joined = pygoerrors.join(leaf, wrapped, leaf)
+    for _ in range(1_500):
+        joined = pygoerrors.join(joined)
+
+    assert joined.error() == "leaf\ncontext: leaf\nleaf"
+    assert pygoerrors.is_(joined, leaf)
+
+
 def test_inspect_nested_joined_errors_in_order() -> None:
     class SpecialError(pygoerrors.Error):
         def error(self) -> str:
