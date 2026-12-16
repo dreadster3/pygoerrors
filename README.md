@@ -6,7 +6,7 @@ A Python library that brings Go-style error handling to Python, enabling error v
 
 - Error Values: Return errors as values instead of raising exceptions.
 - Error Wrapping: Wrap errors with contextual messages, similar to Go's fmt.Errorf("...: %w", err).
-- Error Inspection: Traverse error chains using unwrap(), is\_(), and as\_().
+- Error Inspection: Search wrapped and joined errors with `is_()` and `as_()`. `unwrap()` is an optional method on wrapper types, not part of the general `Error` interface.
 - Protocol-Based Design: Utilize Python's Protocol to define error interfaces.
 - No Exceptions: Emphasize functional programming by avoiding exceptions entirely.​
 
@@ -34,7 +34,7 @@ Run `task` to list all available tasks.
 
 Release Please opens a release PR from Conventional Commits on `main`. Use Conventional Commit PR titles when squash-merging. Approve the release PR’s workflow runs if GitHub asks.
 
-Release Please bumps the version in `pyproject.toml` but does not update `uv.lock`. Before merging, check out the release PR branch, run `uv lock`, and commit the updated lockfile to that branch. Repeat if Release Please changes the proposed version. Verify with `uv lock --check`.
+Release Please is configured to update the project version in both `pyproject.toml` and `uv.lock`. Before merging, run `uv lock --check` on the release PR branch. If the lockfile is out of date, run `uv lock` and commit the updated lockfile to that branch.
 
 Merging the release PR creates the version tag and GitHub release, then builds from that tag and waits for approval in the `publish` environment before uploading to PyPI.
 
