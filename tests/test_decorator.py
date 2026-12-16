@@ -1,3 +1,4 @@
+from collections import Counter, defaultdict
 from collections.abc import Iterable, MutableMapping
 from typing import assert_type
 
@@ -142,6 +143,37 @@ def test_cache_failures_do_not_evict_successes() -> None:
     assert work(1)[1] is pygoerrors.Nil
     assert work(2)[1] is error
     assert calls == [1, 2, 2]
+
+
+@pytest.mark.parametrize("cache", [defaultdict(lambda: (0, pygoerrors.Nil)), Counter()])
+def test_cache_lookup_ignores_mapping_defaults(cache: MutableMapping[object, object]) -> None:
+    calls = 0
+
+    @pygoerrors.cache_ok(cache=cache)
+    def answer() -> pygoerrors.Result[int]:
+        nonlocal calls
+        calls += 1
+        return 42, pygoerrors.Nil
+
+    assert answer() == (42, pygoerrors.Nil)
+    assert answer() == (42, pygoerrors.Nil)
+    assert calls == 1
+
+
+def test_cache_keys_distinguish_argument_types() -> None:
+    calls = 0
+
+    @pygoerrors.cache_ok()
+    def type_name(value: object, *, other: object) -> pygoerrors.Result[str]:
+        nonlocal calls
+        calls += 1
+        return f"{type(value).__name__}, {type(other).__name__}", pygoerrors.Nil
+
+    for _ in range(2):
+        assert type_name(1, other=1) == ("int, int", pygoerrors.Nil)
+        assert type_name(True, other=1) == ("bool, int", pygoerrors.Nil)
+        assert type_name(1, other=1.0) == ("int, float", pygoerrors.Nil)
+    assert calls == 3
 
 
 def test_cache_ok_decorator_with_ttl() -> None:
