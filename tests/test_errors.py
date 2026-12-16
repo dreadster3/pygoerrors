@@ -137,6 +137,22 @@ def test_inspect_nested_joined_errors_in_order() -> None:
     assert pygoerrors.as_(wrapped, SpecialError) is first
 
 
+def test_inspection_ignores_noncallable_unwrap() -> None:
+    class FieldError(pygoerrors.Error):
+        unwrap = False
+
+        def error(self) -> str:
+            return "field error"
+
+    class OtherError(pygoerrors.Error):
+        def error(self) -> str:
+            return "other"
+
+    error = FieldError()
+    assert not pygoerrors.is_(error, OtherError())
+    assert pygoerrors.as_(error, OtherError) is pygoerrors.Nil
+
+
 def test_inspect_cyclic_and_equal_message_wrappers() -> None:
     class Wrapper(pygoerrors.Error):
         def __init__(self, cause: pygoerrors.Error):
