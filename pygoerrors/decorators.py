@@ -1,5 +1,5 @@
 import functools
-from collections.abc import Callable, Iterable, MutableMapping
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, MutableMapping
 from contextlib import nullcontext
 from threading import RLock
 from typing import Any
@@ -28,6 +28,21 @@ def to_errors[T: object, **P](func: Callable[P, T]) -> Callable[P, tuple[T | Non
     def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T | None, Error]:
         try:
             return func(*args, **kwargs), Nil
+        except Exception as e:  # noqa: BLE001 - Translate exceptions into error values.
+            return None, _from_exception(e)
+
+    return wrapped
+
+
+def to_errors_async[T: object, **P](
+    func: Callable[P, Awaitable[T]],
+) -> Callable[P, Coroutine[Any, Any, tuple[T | None, Error]]]:
+    """Await a function and return ordinary exceptions as errors. Cancellation propagates."""
+
+    @functools.wraps(func)
+    async def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T | None, Error]:
+        try:
+            return await func(*args, **kwargs), Nil
         except Exception as e:  # noqa: BLE001 - Translate exceptions into error values.
             return None, _from_exception(e)
 

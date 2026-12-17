@@ -109,6 +109,34 @@ assert value is None
 assert err.error() == "port out of range"
 ```
 
+#### Convert exceptions from async functions
+
+Use `@to_errors_async` on an async function, then await the result. It converts exceptions raised during the await, but lets task cancellation propagate. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
+
+```python
+import asyncio
+
+from pygoerrors import Nil, to_errors_async
+
+
+@to_errors_async
+async def fetch_setting(key: str) -> str:
+    await asyncio.sleep(0)
+    if key != "host":
+        raise LookupError(f"unknown setting: {key}")
+    return "localhost"
+
+
+async def main() -> None:
+    assert await fetch_setting("host") == ("localhost", Nil)
+    value, err = await fetch_setting("port")
+    assert value is None
+    assert err.error() == "unknown setting: port"
+
+
+asyncio.run(main())
+```
+
 ### Keep items yielded before an error
 
 `@to_errors_iterable` stops iteration on failure. Check `.err()` **after consuming the iterator** to distinguish normal completion from an error. Items yielded before the failure are still available.
