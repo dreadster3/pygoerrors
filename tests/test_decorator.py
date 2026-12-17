@@ -27,6 +27,20 @@ def test_decorator() -> None:
     assert err.error() == "some error"
 
 
+def test_decorator_handles_unprintable_exception() -> None:
+    class UnprintableError(Exception):
+        def __str__(self) -> str:
+            raise ValueError("cannot render message")
+
+    @pygoerrors.to_errors
+    def fail() -> int:
+        raise UnprintableError
+
+    value, err = fail()
+    assert value is None
+    assert err.error() == "UnprintableError"
+
+
 def test_decorator_success() -> None:
     @pygoerrors.to_errors
     def add_one(value: int) -> int:

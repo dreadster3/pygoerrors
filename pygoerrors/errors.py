@@ -20,6 +20,14 @@ def new(message: str) -> Error:
     return stringError(message)
 
 
+def _from_exception(exc: Exception) -> Error:
+    try:
+        message = str(exc)
+    except Exception:  # noqa: BLE001 - Exception messages can fail to render.
+        message = type(exc).__name__
+    return new(message)
+
+
 def _walk_errors(err: Error) -> Iterator[Error]:
     pending = [err]
     # Keep references so newly unwrapped objects cannot reuse a visited ID.

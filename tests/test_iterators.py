@@ -1,5 +1,7 @@
 from collections.abc import Iterable, Iterator
 
+import pytest
+
 from pygoerrors import Error, NotSet, iterators, to_errors_iterable
 
 
@@ -41,6 +43,33 @@ def test_error_iterable_with_iterator_initialization_failure() -> None:
     result = iterators.ErrorIterable(FailingIterable())
     assert list(result) == []
     assert result.err().error() == "iterator failed"
+
+
+@pytest.mark.parametrize("stage", ["factory", "iter", "next"])
+def test_error_iterable_handles_unprintable_exception(stage: str) -> None:
+    class UnprintableError(Exception):
+        def __str__(self) -> str:
+            raise ValueError("cannot render message")
+
+    class Source:
+        def __iter__(self) -> Iterator[int]:
+            if stage == "iter":
+                raise UnprintableError
+            return stream()
+
+    def stream() -> Iterator[int]:
+        yield 1
+        raise UnprintableError
+
+    @to_errors_iterable
+    def make_iterable() -> Iterable[int]:
+        if stage == "factory":
+            raise UnprintableError
+        return Source()
+
+    result = make_iterable()
+    assert list(result) == ([1] if stage == "next" else [])
+    assert result.err().error() == "UnprintableError"
 
 
 def test_error_iterable_with_error():
