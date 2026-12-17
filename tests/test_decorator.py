@@ -80,12 +80,17 @@ def test_decorator_uses_explicit_default() -> None:
         (complex, 0j),
         (str, ""),
         (bytes, b""),
-        (list[str], None),
+        (list[str], []),
+        (dict[str, int], {}),
+        (set[str], set()),
+        (frozenset[str], frozenset()),
+        (tuple[int, str], ()),
+        (bytearray, bytearray()),
         (int | None, None),
         ("MissingType", None),
     ],
 )
-def test_decorator_scalar_defaults(annotation: object, expected: object) -> None:
+def test_decorator_builtin_defaults(annotation: object, expected: object) -> None:
     def fail() -> object:
         raise ValueError("unavailable")
 
@@ -93,6 +98,31 @@ def test_decorator_scalar_defaults(annotation: object, expected: object) -> None
     value, err = pygoerrors.to_errors(fail)()
     assert value == expected
     assert type(value) is type(expected)
+    assert err.error() == "unavailable"
+
+
+def test_decorator_creates_a_fresh_list_for_each_failure() -> None:
+    @pygoerrors.to_errors
+    def load() -> list[int]:
+        raise ValueError("unavailable")
+
+    first, _ = assert_type(load(), pygoerrors.Result[list[int]])
+    first.append(1)
+    second, err = load()
+    assert second == []
+    assert err.error() == "unavailable"
+
+
+def test_decorator_preserves_fixed_tuple_or_returns_empty_tuple() -> None:
+    @pygoerrors.to_errors
+    def load(*, fail: bool) -> tuple[int, str]:
+        if fail:
+            raise ValueError("unavailable")
+        return 1, "ok"
+
+    assert load(fail=False) == ((1, "ok"), pygoerrors.Nil)
+    value, err = assert_type(load(fail=True), pygoerrors.Result[tuple[int, str] | tuple[()]])
+    assert value == ()
     assert err.error() == "unavailable"
 
 
@@ -153,6 +183,18 @@ def test_async_decorator_defaults_use_the_awaited_type() -> None:
 
     value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[str])
     assert value == ""
+    assert err.error() == "unavailable"
+
+
+def test_async_decorator_creates_a_fresh_dict_for_each_failure() -> None:
+    @pygoerrors.to_errors_async()
+    async def load() -> dict[str, int]:
+        raise ValueError("unavailable")
+
+    first, _ = assert_type(asyncio.run(load()), pygoerrors.Result[dict[str, int]])
+    first["changed"] = 1
+    second, err = asyncio.run(load())
+    assert second == {}
     assert err.error() == "unavailable"
 
 

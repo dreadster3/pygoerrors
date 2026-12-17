@@ -15,37 +15,27 @@ from pygoerrors.iterators import ErrorIterable
 from pygoerrors.protocols import Error, Result
 
 _AUTO_DEFAULT = object()
-_ZERO_VALUES = (
-    (bool, False),
-    (int, 0),
-    (float, 0.0),
-    (complex, 0j),
-    (str, ""),
-    (bytes, b""),
-)
+_DEFAULT_FACTORIES = (bool, int, float, complex, str, bytes, list, dict, set, frozenset, tuple, bytearray)
 
 
 def _resolve_default(
     func: Callable[..., object], default: object, *, awaiting: bool = False
-) -> object:
+) -> Callable[[], object]:
     if default is not _AUTO_DEFAULT:
-        return default
+        return lambda: default
 
     try:
         annotation = get_annotations(func).get("return")
         if isinstance(annotation, str):
             annotation = get_type_hints(func).get("return")
         if awaiting and not iscoroutinefunction(unwrap(func)):
-            if get_origin(annotation) not in (Awaitable, Coroutine):
-                return None
-            args = get_args(annotation)
+            args = get_args(annotation) if get_origin(annotation) in (Awaitable, Coroutine) else ()
             annotation = args[-1] if args else None
+        origin = get_origin(annotation) or annotation
     except Exception:  # noqa: BLE001 - Unresolvable annotations must not prevent decorating the function.
-        return None
+        origin = None
 
-    return next(
-        (value for builtin, value in _ZERO_VALUES if annotation is builtin), None
-    )
+    return next((factory for factory in _DEFAULT_FACTORIES if origin is factory), lambda: None)
 
 
 class _ErrorDecoratorWithDefault[T](Protocol):
@@ -65,7 +55,27 @@ class _ErrorDecoratorWithNone(Protocol):
 
 
 @overload
-def to_errors[T: (bool, int, float, complex, str, bytes), **P](func: Callable[P, T]) -> Callable[P, Result[T]]: ...
+def to_errors[T: (bool, int, float, complex, str, bytes, bytearray), **P](func: Callable[P, T]) -> Callable[P, Result[T]]: ...
+
+
+@overload
+def to_errors[E, **P](func: Callable[P, list[E]]) -> Callable[P, Result[list[E]]]: ...
+
+
+@overload
+def to_errors[K, V, **P](func: Callable[P, dict[K, V]]) -> Callable[P, Result[dict[K, V]]]: ...
+
+
+@overload
+def to_errors[E, **P](func: Callable[P, set[E]]) -> Callable[P, Result[set[E]]]: ...
+
+
+@overload
+def to_errors[E, **P](func: Callable[P, frozenset[E]]) -> Callable[P, Result[frozenset[E]]]: ...
+
+
+@overload
+def to_errors[*Ts, **P](func: Callable[P, tuple[*Ts]]) -> Callable[P, Result[tuple[*Ts] | tuple[()]]]: ...
 
 
 @overload
@@ -87,7 +97,7 @@ def to_errors(
 ) -> Callable[..., object]:
     """Return (value, Nil) on success or (default, error) on exception.
 
-    If omitted, default is the zero value for a supported scalar return annotation, or None.
+    If omitted, default is a zero or empty value for a supported built-in annotation, or None.
     """
 
     def decorate[**P](fn: Callable[P, object], /) -> Callable[P, Result[object]]:
@@ -98,7 +108,7 @@ def to_errors(
             try:
                 return fn(*args, **kwargs), Nil
             except Exception as e:  # noqa: BLE001 - Translate exceptions into error values.
-                return fallback, _from_exception(e)
+                return fallback(), _from_exception(e)
 
         return wrapped
 
@@ -110,9 +120,24 @@ type _AsyncResult[T, **P] = Callable[P, Coroutine[Any, Any, Result[T]]]
 
 class _AsyncErrorDecorator(Protocol):
     @overload
-    def __call__[T: (bool, int, float, complex, str, bytes), **P](
+    def __call__[T: (bool, int, float, complex, str, bytes, bytearray), **P](
         self, func: Callable[P, Awaitable[T]], /
     ) -> _AsyncResult[T, P]: ...
+
+    @overload
+    def __call__[E, **P](self, func: Callable[P, Awaitable[list[E]]], /) -> _AsyncResult[list[E], P]: ...
+
+    @overload
+    def __call__[K, V, **P](self, func: Callable[P, Awaitable[dict[K, V]]], /) -> _AsyncResult[dict[K, V], P]: ...
+
+    @overload
+    def __call__[E, **P](self, func: Callable[P, Awaitable[set[E]]], /) -> _AsyncResult[set[E], P]: ...
+
+    @overload
+    def __call__[E, **P](self, func: Callable[P, Awaitable[frozenset[E]]], /) -> _AsyncResult[frozenset[E], P]: ...
+
+    @overload
+    def __call__[*Ts, **P](self, func: Callable[P, Awaitable[tuple[*Ts]]], /) -> _AsyncResult[tuple[*Ts] | tuple[()], P]: ...
 
     @overload
     def __call__[T, **P](self, func: Callable[P, Awaitable[T]], /) -> _AsyncResult[T | None, P]: ...
@@ -131,9 +156,29 @@ class _AsyncErrorDecoratorWithNone(Protocol):
 
 
 @overload
-def to_errors_async[T: (bool, int, float, complex, str, bytes), **P](
+def to_errors_async[T: (bool, int, float, complex, str, bytes, bytearray), **P](
     func: Callable[P, Awaitable[T]],
 ) -> _AsyncResult[T, P]: ...
+
+
+@overload
+def to_errors_async[E, **P](func: Callable[P, Awaitable[list[E]]]) -> _AsyncResult[list[E], P]: ...
+
+
+@overload
+def to_errors_async[K, V, **P](func: Callable[P, Awaitable[dict[K, V]]]) -> _AsyncResult[dict[K, V], P]: ...
+
+
+@overload
+def to_errors_async[E, **P](func: Callable[P, Awaitable[set[E]]]) -> _AsyncResult[set[E], P]: ...
+
+
+@overload
+def to_errors_async[E, **P](func: Callable[P, Awaitable[frozenset[E]]]) -> _AsyncResult[frozenset[E], P]: ...
+
+
+@overload
+def to_errors_async[*Ts, **P](func: Callable[P, Awaitable[tuple[*Ts]]]) -> _AsyncResult[tuple[*Ts] | tuple[()], P]: ...
 
 
 @overload
@@ -170,9 +215,9 @@ def to_errors_async(
             except CancelledError:
                 if not cancel_as_error:
                     raise
-                return fallback, new("task cancelled")
+                return fallback(), new("task cancelled")
             except Exception as e:  # noqa: BLE001 - Translate exceptions into error values.
-                return fallback, _from_exception(e)
+                return fallback(), _from_exception(e)
 
         return wrapped
 
