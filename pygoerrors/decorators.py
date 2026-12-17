@@ -1,10 +1,17 @@
 import functools
 from asyncio import CancelledError
-from collections.abc import Awaitable, Callable, Coroutine, Iterable, MutableMapping
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Coroutine,
+    Hashable,
+    Iterable,
+    MutableMapping,
+)
 from contextlib import nullcontext
 from inspect import get_annotations, iscoroutinefunction, unwrap
 from threading import RLock
-from typing import Any, Protocol, get_args, get_origin, get_type_hints, overload
+from typing import Any, Protocol, cast, get_args, get_origin, get_type_hints, overload
 
 from cachetools import LRUCache
 from cachetools.keys import typedkey
@@ -212,7 +219,7 @@ def cache_ok[T: object, **P](
     Args:
         cache: Optional mutable mapping. Defaults to a 128-entry LRU cache per function.
             Keys are scoped to each function and distinguish argument types.
-            Only access to the default cache is synchronized.
+            Arguments must be hashable. Only access to the default cache is synchronized.
 
     Returns:
         Wrapped function
@@ -227,7 +234,11 @@ def cache_ok[T: object, **P](
 
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
-            key = typedkey(namespace, *args, **kwargs)  # type: ignore[arg-type]  # Cache arguments must be hashable.
+            key = typedkey(
+                namespace,
+                *cast(tuple[Hashable, ...], args),
+                **cast(dict[str, Hashable], kwargs),
+            )
             with guard:
                 cached = mapping.get(key)
             if cached is not None:
