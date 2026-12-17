@@ -100,6 +100,21 @@ def test_cache_ok_decorator() -> None:
     assert calls == 1
 
 
+def test_cache_ok_returns_success_when_cache_rejects_write() -> None:
+    cache: cachetools.LRUCache[object, object] = cachetools.LRUCache(0)
+    calls = 0
+
+    @pygoerrors.cache_ok(cache=cache)
+    def lookup() -> pygoerrors.Result[int]:
+        nonlocal calls
+        calls += 1
+        return calls, pygoerrors.Nil
+
+    assert lookup() == (1, pygoerrors.Nil)
+    assert lookup() == (2, pygoerrors.Nil)
+    assert not cache
+
+
 def test_cache_ok_default_cache_is_per_function() -> None:
     cache_ok = pygoerrors.cache_ok()
     calls = 0
