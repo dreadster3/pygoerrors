@@ -134,7 +134,7 @@ assert numbers.err().error() == "not a number: oops"
 
 ### Cache successful results only
 
-`@cache_ok()` caches successful `(value, Nil)` results. Failures aren't cached, so a later call with the same arguments can retry. Arguments must be hashable. Pass `cache=LRUCache(128)` from `cachetools` if you want to limit the number of entries.
+`@cache_ok()` caches successful `(value, Nil)` results. Failures aren't cached, so a later call with the same arguments can retry. Arguments must be hashable. By default, each decorated function keeps up to 128 successful results and evicts the least recently used entry when full.
 
 ```python
 from pygoerrors import Nil, Result, cache_ok, new
@@ -155,6 +155,29 @@ assert load_setting("host") == ("localhost", Nil)
 assert load_setting("host") == ("localhost", Nil)
 assert attempts == ["host", "host"]
 ```
+
+#### Use a custom cache with expiration
+
+Pass any mutable mapping with `cache=`. Here, `TTLCache` stores up to 128 results and expires each entry 60 seconds after insertion. A call after expiration recomputes the result.
+
+```python
+from cachetools import TTLCache
+
+from pygoerrors import Nil, Result, cache_ok, new
+
+
+@cache_ok(cache=TTLCache(maxsize=128, ttl=60))
+def lookup_port(service: str) -> Result[int | None]:
+    port = {"http": 80, "https": 443}.get(service)
+    if port is None:
+        return None, new(f"unknown service: {service}")
+    return port, Nil
+
+
+assert lookup_port("https") == (443, Nil)
+```
+
+Use `cache={}` for an unbounded cache. Access to the default cache is synchronized, but concurrent misses can still run the function more than once. If threads share a custom cache, you are responsible for synchronizing access to it.
 
 See [`examples/`](examples/) for additional runnable scripts.
 
