@@ -82,6 +82,26 @@ def test_async_decorator_propagates_cancellation() -> None:
     asyncio.run(run())
 
 
+def test_async_decorator_can_return_cancellation_as_an_error() -> None:
+    async def run() -> None:
+        started = asyncio.Event()
+
+        @pygoerrors.to_errors_async(cancel_as_error=True)
+        async def wait(*, value: int) -> int:
+            started.set()
+            await asyncio.Future[None]()
+            return value
+
+        task = asyncio.create_task(wait(value=42))
+        await started.wait()
+        task.cancel()
+        value, err = assert_type(await task, tuple[int | None, pygoerrors.Error])
+        assert value is None
+        assert err.error() == "task cancelled"
+
+    asyncio.run(run())
+
+
 def test_iterable_decorator():
     wrapped = pygoerrors.to_errors_iterable(generator)
 

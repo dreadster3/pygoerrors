@@ -111,7 +111,7 @@ assert err.error() == "port out of range"
 
 #### Convert exceptions from async functions
 
-Use `@to_errors_async` on an async function, then await the result. It converts exceptions raised during the await, but lets task cancellation propagate. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
+Use `@to_errors_async` on an async function, then await the result. It converts ordinary exceptions into errors and lets task cancellation propagate by default. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
 
 ```python
 import asyncio
@@ -136,6 +136,8 @@ async def main() -> None:
 
 asyncio.run(main())
 ```
+
+Use `@to_errors_async(cancel_as_error=True)` only when the caller expects cancellation as a result. It converts an `asyncio.CancelledError` caught by the running wrapper into `(None, new("task cancelled"))`. It cannot convert cancellation that occurs before the wrapper starts. Avoid this option with an enclosing `asyncio.timeout()` or `TaskGroup` if they need cancellation to propagate. The option does not clear the task's cancellation request count.
 
 ### Keep items yielded before an error
 
