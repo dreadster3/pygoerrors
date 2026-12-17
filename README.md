@@ -109,6 +109,36 @@ assert value is None
 assert err.error() == "port out of range"
 ```
 
+#### Convert exceptions from async functions
+
+Use `@to_errors_async` on an async function, then await the result. It converts ordinary exceptions into errors and lets task cancellation propagate by default. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
+
+```python
+import asyncio
+
+from pygoerrors import Nil, to_errors_async
+
+
+@to_errors_async
+async def fetch_setting(key: str) -> str:
+    await asyncio.sleep(0)
+    if key != "host":
+        raise LookupError(f"unknown setting: {key}")
+    return "localhost"
+
+
+async def main() -> None:
+    assert await fetch_setting("host") == ("localhost", Nil)
+    value, err = await fetch_setting("port")
+    assert value is None
+    assert err.error() == "unknown setting: port"
+
+
+asyncio.run(main())
+```
+
+Use `@to_errors_async(cancel_as_error=True)` only when the caller expects cancellation as a result. It converts an `asyncio.CancelledError` caught by the running wrapper into `(None, new("task cancelled"))`. It cannot convert cancellation that occurs before the wrapper starts. Avoid this option with an enclosing `asyncio.timeout()` or `TaskGroup` if they need cancellation to propagate. The option does not clear the task's cancellation request count.
+
 ### Keep items yielded before an error
 
 `@to_errors_iterable` stops iteration on failure. Check `.err()` **after consuming the iterator** to distinguish normal completion from an error. Items yielded before the failure are still available.

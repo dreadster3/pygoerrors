@@ -1,3 +1,4 @@
+import asyncio
 from collections import Counter, defaultdict
 from collections.abc import Iterable, MutableMapping
 from typing import assert_type
@@ -47,6 +48,58 @@ def test_decorator_success() -> None:
         return value + 1
 
     assert add_one(41) == (42, pygoerrors.Nil)
+
+
+def test_async_decorator_converts_exceptions_after_await() -> None:
+    @pygoerrors.to_errors_async
+    async def lookup(key: str, *, missing: bool = False) -> int:
+        await asyncio.sleep(0)
+        if missing:
+            raise LookupError(key)
+        return len(key)
+
+    assert asyncio.run(lookup("host")) == (4, pygoerrors.Nil)
+    value, err = assert_type(asyncio.run(lookup("host", missing=True)), tuple[int | None, pygoerrors.Error])
+    assert value is None
+    assert err.error() == "host"
+
+
+def test_async_decorator_propagates_cancellation() -> None:
+    async def run() -> None:
+        started = asyncio.Event()
+
+        @pygoerrors.to_errors_async
+        async def wait() -> None:
+            started.set()
+            await asyncio.Future[None]()
+
+        task = asyncio.create_task(wait())
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+
+
+def test_async_decorator_can_return_cancellation_as_an_error() -> None:
+    async def run() -> None:
+        started = asyncio.Event()
+
+        @pygoerrors.to_errors_async(cancel_as_error=True)
+        async def wait(*, value: int) -> int:
+            started.set()
+            await asyncio.Future[None]()
+            return value
+
+        task = asyncio.create_task(wait(value=42))
+        await started.wait()
+        task.cancel()
+        value, err = assert_type(await task, tuple[int | None, pygoerrors.Error])
+        assert value is None
+        assert err.error() == "task cancelled"
+
+    asyncio.run(run())
 
 
 def test_iterable_decorator():
