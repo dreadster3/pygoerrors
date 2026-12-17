@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Iterable, MutableMapping
-from typing import assert_type
+from typing import Any, assert_type
 
 import cachetools
 import pytest
@@ -157,6 +157,48 @@ def test_decorator_reuses_default_object() -> None:
         raise ValueError("unavailable")
 
     assert fail()[0] is fail()[0] is default
+
+
+def test_decorator_default_factory_runs_only_on_failure() -> None:
+    calls = 0
+
+    def fallback() -> list[int]:
+        nonlocal calls
+        calls += 1
+        return [0]
+
+    @pygoerrors.to_errors(default_factory=fallback)
+    def load(*, fail: bool) -> list[int]:
+        if fail:
+            raise ValueError("unavailable")
+        return [1]
+
+    assert load(fail=False) == ([1], pygoerrors.Nil)
+    assert calls == 0
+    first, err = assert_type(load(fail=True), pygoerrors.Result[list[int]])
+    assert err.error() == "unavailable"
+    first.append(2)
+    second, _ = load(fail=True)
+    assert second == [0]
+    assert calls == 2
+
+
+@pytest.mark.parametrize("decorate", [pygoerrors.to_errors, pygoerrors.to_errors_async])
+def test_decorator_rejects_both_default_options(decorate: Any) -> None:
+    with pytest.raises(TypeError, match="mutually exclusive"):
+        decorate(default=None, default_factory=list)
+
+
+def test_async_decorator_default_factory_handles_converted_cancellation() -> None:
+    @pygoerrors.to_errors_async(default_factory=dict[str, int], cancel_as_error=True)
+    async def load() -> dict[str, int]:
+        await asyncio.sleep(0)
+        raise asyncio.CancelledError
+
+    first, err = assert_type(asyncio.run(load()), pygoerrors.Result[dict[str, int]])
+    assert err.error() == "task cancelled"
+    first["changed"] = 1
+    assert asyncio.run(load())[0] == {}
 
 
 def test_async_decorator_converts_exceptions_after_await() -> None:
