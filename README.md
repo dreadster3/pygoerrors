@@ -1,22 +1,162 @@
 # pygoerrors
 
-A Python library that brings Go-style error handling to Python, enabling error values, wrapping, and inspection without relying on exceptions.​
+Go-style error handling for Python. Return errors as values, wrap them with context, and inspect them without catching exceptions at each call site. Use the decorators to adapt code that already raises exceptions.
 
-## 🚀 Features
+## Installation
 
-- Error Values: Return errors as values instead of raising exceptions.
-- Error Wrapping: Wrap errors with contextual messages, similar to Go's fmt.Errorf("...: %w", err).
-- Error Inspection: Search wrapped and joined errors with `is_()` and `as_()`. `unwrap()` is an optional method on wrapper types, not part of the general `Error` interface.
-- Protocol-Based Design: Utilize Python's Protocol to define error interfaces.
-- No Exceptions: Emphasize functional programming by avoiding exceptions entirely.​
-
-## 📦 Installation
-
-Install the package using pip:
+Requires Python 3.12 or later.
 
 ```sh
 pip install pygoerrors
 ```
+
+## Usage
+
+### Return a value or an error
+
+`Result[T]` is a `(value, error)` tuple. Return `Nil` on success and check the error before using the value. `is_(err, Nil)` also recognizes the deprecated `NotSet` sentinel without treating other false-valued errors as success.
+
+```python
+from pygoerrors import Nil, Result, is_, new
+
+
+def divide(numerator: float, denominator: float) -> Result[float | None]:
+    if denominator == 0:
+        return None, new("division by zero")
+    return numerator / denominator, Nil
+
+
+value, err = divide(10, 2)
+assert is_(err, Nil)
+assert value == 5.0
+
+value, err = divide(10, 0)
+assert not is_(err, Nil)
+assert err.error() == "division by zero"
+```
+
+### Wrap, join, and inspect errors
+
+Use `%w` to wrap a cause while adding context. Pass regular format arguments first and the error last. `join()` groups errors and skips `Nil`. Use `is_()` to look for an equal error and `as_()` to retrieve the first error of a given type (or `Nil` if none matches). The default equality for errors that inherit from `Error` compares message text.
+
+```python
+from pygoerrors import Error, Nil, as_, errorf, is_, join, new
+
+
+class MissingSetting(Error):
+    def __init__(self, key: str) -> None:
+        self.key = key
+
+    def error(self) -> str:
+        return f"missing setting: {self.key}"
+
+
+missing = MissingSetting("port")
+wrapped = errorf("load %s: %w", "settings.toml", missing)
+combined = join(wrapped, Nil, new("invalid hostname"))
+
+assert combined.error() == "load settings.toml: missing setting: port\ninvalid hostname"
+assert is_(combined, missing)
+match = as_(combined, MissingSetting)
+assert isinstance(match, MissingSetting)
+assert match.key == "port"
+```
+
+### Define a custom wrapper
+
+For standard wrapping, use `errorf()`. If you need a custom wrapper type, add a callable `unwrap(self) -> Error` method that returns the cause. You don't need to inherit from `WrappedError`. `is_()` and `as_()` follow the cause for you; `unwrap()` isn't required on every `Error` or exposed as a package-level function. Runtime protocol checks don't validate the method's signature or return value.
+
+```python
+from pygoerrors import Error, is_, new
+
+
+class RetryFailed(Error):
+    def __init__(self, cause: Error) -> None:
+        self.cause = cause
+
+    def error(self) -> str:
+        return f"retry failed: {self.cause.error()}"
+
+    def unwrap(self) -> Error:
+        return self.cause
+
+
+cause = new("connection timed out")
+err = RetryFailed(cause)
+assert err.error() == "retry failed: connection timed out"
+assert is_(err, cause)
+```
+
+### Convert exceptions into error values
+
+`@to_errors` returns `(value, Nil)` on success and `(None, error)` when the function raises an exception.
+
+```python
+from pygoerrors import Nil, to_errors
+
+
+@to_errors
+def parse_port(text: str) -> int:
+    port = int(text)
+    if not 1 <= port <= 65535:
+        raise ValueError("port out of range")
+    return port
+
+
+assert parse_port("8080") == (8080, Nil)
+value, err = parse_port("0")
+assert value is None
+assert err.error() == "port out of range"
+```
+
+### Keep items yielded before an error
+
+`@to_errors_iterable` stops iteration on failure. Check `.err()` **after consuming the iterator** to distinguish normal completion from an error. Items yielded before the failure are still available.
+
+```python
+from collections.abc import Iterator
+
+from pygoerrors import to_errors_iterable
+
+
+@to_errors_iterable
+def read_numbers(lines: list[str]) -> Iterator[int]:
+    for line in lines:
+        if not line.isdecimal():
+            raise ValueError(f"not a number: {line}")
+        yield int(line)
+
+
+numbers = read_numbers(["10", "20", "oops", "30"])
+assert list(numbers) == [10, 20]
+assert numbers.err().error() == "not a number: oops"
+```
+
+### Cache successful results only
+
+`@cache_ok()` caches successful `(value, Nil)` results. Failures aren't cached, so a later call with the same arguments can retry. Arguments must be hashable. Pass `cache=LRUCache(128)` from `cachetools` if you want to limit the number of entries.
+
+```python
+from pygoerrors import Nil, Result, cache_ok, new
+
+attempts: list[str] = []
+
+
+@cache_ok()
+def load_setting(key: str) -> Result[str | None]:
+    attempts.append(key)
+    if len(attempts) == 1:
+        return None, new("settings temporarily unavailable")
+    return "localhost", Nil
+
+
+assert load_setting("host")[1].error() == "settings temporarily unavailable"
+assert load_setting("host") == ("localhost", Nil)
+assert load_setting("host") == ("localhost", Nil)
+assert attempts == ["host", "host"]
+```
+
+See [`examples/`](examples/) for additional runnable scripts.
 
 ## Development
 
@@ -44,54 +184,3 @@ One-time GitHub setup:
 2. In **Settings → Environments → publish**, allow deployments from the `main` branch and keep the required reviewer. The workflow runs on `main` even though the package is built from the release tag. Keep the PyPI trusted publisher set to `release.yaml` and the `publish` environment.
 
 If publishing fails after the GitHub release is created, re-run the failed jobs in that release run instead of starting a new workflow run.
-
-## 🧑‍💻 Usage
-
-### Defining Custom Errors
-
-```python
-import pygoerrors
-
-MyOtherError = pygoerrors.new("some error")
-
-class MyErrorClass(pygoerrors.Error):
-    def error(self) -> str:
-        return "some error"
-```
-
-### Wrapping Errors
-
-```python
-import pygoerrors
-
-class MyErrorClass(pygoerrors.Error):
-    def error(self) -> str:
-        return "base error"
-
-base_err = MyErrorClass()
-assert base_err.error() == "base error"
-
-wrapped_err = pygoerrors.errorf("wrapped: %w", base_err)
-assert wrapped_err.error() == "wrapped: base error"
-```
-
-### Inspecting Errors
-
-```python
-import pygoerrors
-
-class MyErrorClass(pygoerrors.Error):
-    def error(self) -> str:
-        return "base error"
-
-base_err = MyErrorClass()
-assert base_err.error() == "base error"
-
-wrapped_err = pygoerrors.errorf("wrapped: %w", base_err)
-assert wrapped_err.error() == "wrapped: base error"
-
-assert pygoerrors.is_(wrapped_err, MyErrorClass())
-
-instance = pygoerrors.as_(wrapped_err, MyErrorClass)
-assert instance.error() == "base error"
-```
