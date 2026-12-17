@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Iterator
 from typing import override
 
-from pygoerrors.errors import new
+from pygoerrors.errors import _from_exception
 from pygoerrors.helpers import Nil, NilType
 from pygoerrors.protocols import Error
 
@@ -13,7 +13,7 @@ class ErrorIterable[T: object](Iterable[T]):
             self.__iterator = iter(iterable)
         except Exception as e:  # noqa: BLE001 - Expose iterator failures via err().
             self.__iterator = iter(())
-            self.__error = new(str(e))
+            self.__error = _from_exception(e)
 
     @override
     def __iter__(self) -> Iterator[T]:
@@ -28,7 +28,7 @@ class ErrorIterable[T: object](Iterable[T]):
         except StopIteration:
             raise
         except Exception as e:  # noqa: BLE001 - Expose iterator failures via err().
-            self.__error = new(str(e))
+            self.__error = _from_exception(e)
             raise StopIteration
 
     def err(self) -> Error:

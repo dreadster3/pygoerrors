@@ -7,7 +7,7 @@ from typing import Any
 from cachetools import LRUCache
 from cachetools.keys import typedkey
 
-from pygoerrors.errors import new
+from pygoerrors.errors import _from_exception
 from pygoerrors.helpers import Nil, NilType
 from pygoerrors.iterators import ErrorIterable
 from pygoerrors.protocols import Error
@@ -29,7 +29,7 @@ def to_errors[T: object, **P](func: Callable[P, T]) -> Callable[P, tuple[T | Non
         try:
             return func(*args, **kwargs), Nil
         except Exception as e:  # noqa: BLE001 - Translate exceptions into error values.
-            return None, new(str(e))
+            return None, _from_exception(e)
 
     return wrapped
 
@@ -52,7 +52,7 @@ def to_errors_iterable[T: object, **P](
         try:
             iterable = func(*args, **kwargs)
         except Exception as e:  # noqa: BLE001 - Expose iterator failures via err().
-            return ErrorIterable((), error=new(str(e)))
+            return ErrorIterable((), error=_from_exception(e))
         return ErrorIterable(iterable)
 
     return wrapped
