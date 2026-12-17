@@ -88,17 +88,42 @@ def test_cache_ok_decorator() -> None:
 
 def test_cache_ok_default_cache_is_per_function() -> None:
     cache_ok = pygoerrors.cache_ok()
+    calls = 0
 
     @cache_ok
-    def first() -> pygoerrors.Result[int]:
-        return 1, pygoerrors.Nil
+    def first(key: int) -> pygoerrors.Result[int]:
+        nonlocal calls
+        calls += 1
+        return key + 1, pygoerrors.Nil
 
     @cache_ok
-    def second() -> pygoerrors.Result[int]:
-        return 2, pygoerrors.Nil
+    def second(key: int) -> pygoerrors.Result[int]:
+        return key, pygoerrors.Nil
 
-    assert first() == (1, pygoerrors.Nil)
-    assert second() == (2, pygoerrors.Nil)
+    assert first(0) == (1, pygoerrors.Nil)
+    for key in range(128):
+        assert second(key) == (key, pygoerrors.Nil)
+    assert first(0) == (1, pygoerrors.Nil)
+    assert calls == 1
+
+
+@pytest.mark.parametrize("cache", [None, {}], ids=["default-lru", "custom-dict"])
+def test_cache_ok_default_capacity_and_custom_override(cache: MutableMapping[object, object] | None) -> None:
+    calls: list[int] = []
+
+    @pygoerrors.cache_ok(cache=cache)
+    def lookup(key: int) -> pygoerrors.Result[int]:
+        calls.append(key)
+        return key, pygoerrors.Nil
+
+    for key in range(128):
+        assert lookup(key) == (key, pygoerrors.Nil)
+    assert lookup(0) == (0, pygoerrors.Nil)  # Refresh the oldest entry.
+    assert lookup(128) == (128, pygoerrors.Nil)
+    assert lookup(0) == (0, pygoerrors.Nil)
+    assert lookup(1) == (1, pygoerrors.Nil)
+
+    assert calls == list(range(129)) + ([1] if cache is None else [])
 
 
 @pytest.mark.parametrize("cache", [{}, cachetools.LRUCache(4)])

@@ -1,7 +1,10 @@
 import functools
 from collections.abc import Callable, Iterable, MutableMapping
+from contextlib import nullcontext
+from threading import RLock
 from typing import Any
 
+from cachetools import LRUCache
 from cachetools.keys import typedkey
 
 from pygoerrors.errors import new
@@ -62,7 +65,9 @@ def cache_ok[T: object, **P](
     Cache the result of a function if the result is not an error.
 
     Args:
-        cache: Optional cache mapping. Keys are scoped to each function and distinguish argument types.
+        cache: Optional mutable mapping. Defaults to a 128-entry LRU cache per function.
+            Keys are scoped to each function and distinguish argument types.
+            Only access to the default cache is synchronized.
 
     Returns:
         Wrapped function
@@ -71,23 +76,26 @@ def cache_ok[T: object, **P](
     def decorator(
         func: Callable[P, tuple[T, Error]],
     ) -> Callable[P, tuple[T, Error]]:
-        mapping = cache if cache is not None else {}
+        mapping = cache if cache is not None else LRUCache(maxsize=128)
+        guard = RLock() if cache is None else nullcontext()
         namespace = object()
 
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
             key = typedkey(namespace, *args, **kwargs)  # type: ignore[arg-type]  # Cache arguments must be hashable.
-            cached = mapping.get(key)
+            with guard:
+                cached = mapping.get(key)
             if cached is not None:
                 return cached
 
             result = func(*args, **kwargs)
             if isinstance(result[1], NilType):
-                try:
-                    mapping[key] = result
-                except ValueError:
-                    # Bounded caches may reject an item that does not fit.
-                    pass
+                with guard:
+                    try:
+                        mapping[key] = result
+                    except ValueError:
+                        # Bounded caches may reject an item that does not fit.
+                        pass
             return result
 
         return wrapped
