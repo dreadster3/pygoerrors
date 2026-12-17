@@ -34,7 +34,9 @@ def _walk_errors(err: Error) -> Iterator[Error]:
         if isinstance(current, jsonError):
             pending.extend(reversed(current.errors))
         elif isinstance(current, WrappedError):
-            pending.append(current.unwrap())
+            unwrap = current.unwrap
+            if callable(unwrap):
+                pending.append(unwrap())
 
 
 def is_(err: Error, target: Error) -> bool:
