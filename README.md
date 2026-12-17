@@ -129,11 +129,29 @@ assert count == 1
 assert err != Nil
 ```
 
-A successful `None` is not replaced: a function returning `str | None` still has an optional result with `default=""`. The configured decorator is typed from the default, so for a subclass instance or an empty container, annotate the default variable with the intended result type. Explicit defaults are reused, not copied.
+A successful `None` is not replaced: a function returning `str | None` still has an optional result with `default=""`. Explicit `default=` values are reused, not copied. **For mutable collection overrides, use `default_factory=` instead of `default=`** so each failed call gets its own collection. If the automatic empty collection is what you want, no override is needed.
+
+```python
+from pygoerrors import Nil, to_errors
+
+
+@to_errors(default_factory=lambda: [0])
+def parse_numbers(text: str) -> list[int]:
+    return [int(part) for part in text.split(",")]
+
+
+assert parse_numbers("1,2") == ([1, 2], Nil)
+numbers, err = parse_numbers("invalid")
+assert err != Nil
+numbers.append(1)
+assert parse_numbers("invalid")[0] == [0]
+```
+
+A factory takes no arguments and runs only on failure. For a typed empty container, use `default_factory=list[int]` or `default_factory=dict[str, int]` so the checker knows the element types. `default=` and `default_factory=` cannot be combined. If the factory raises, its exception propagates.
 
 #### Convert exceptions from async functions
 
-Use `@to_errors_async` on an async function, then await the result. It uses the same automatic zero values and `default=` overrides as `@to_errors`. It converts ordinary exceptions into errors and lets task cancellation propagate by default. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
+Use `@to_errors_async` on an async function, then await the result. It uses the same automatic defaults, `default=`, and `default_factory=` as `@to_errors`. It converts ordinary exceptions into errors and lets task cancellation propagate by default. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
 
 ```python
 import asyncio

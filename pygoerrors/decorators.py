@@ -25,9 +25,20 @@ _AUTO_DEFAULT = object()
 _DEFAULT_FACTORIES = (bool, int, float, complex, str, bytes, list, dict, set, frozenset, tuple, bytearray)
 
 
+def _validate_defaults(default: object, default_factory: Callable[[], object] | None) -> None:
+    if default_factory is not None and default is not _AUTO_DEFAULT:
+        raise TypeError("default and default_factory are mutually exclusive")
+
+
 def _resolve_default(
-    func: Callable[..., object], default: object, *, awaiting: bool = False
+    func: Callable[..., object],
+    default: object,
+    default_factory: Callable[[], object] | None,
+    *,
+    awaiting: bool = False,
 ) -> Callable[[], object]:
+    if default_factory is not None:
+        return default_factory
     if default is not _AUTO_DEFAULT:
         return lambda: default
 
@@ -97,18 +108,25 @@ def to_errors(*, default: None) -> _ErrorDecoratorWithNone: ...
 def to_errors[T](*, default: T) -> _ErrorDecoratorWithDefault[T]: ...
 
 
+@overload
+def to_errors[T](*, default_factory: Callable[[], T]) -> _ErrorDecoratorWithDefault[T]: ...
+
+
 def to_errors(
     func: Callable[..., object] | None = None,
     *,
     default: object = _AUTO_DEFAULT,
+    default_factory: Callable[[], object] | None = None,
 ) -> Callable[..., object]:
-    """Return (value, Nil) on success or (default, error) on exception.
+    """Return (value, Nil) on success or (fallback, error) on exception.
 
-    If omitted, default is a zero or empty value for a supported built-in annotation, or None.
+    Use default_factory for a fresh fallback on each failure. Without an override,
+    the fallback is a zero or empty value for a supported built-in annotation, or None.
     """
+    _validate_defaults(default, default_factory)
 
     def decorate[**P](fn: Callable[P, object], /) -> Callable[P, Result[object]]:
-        fallback = _resolve_default(fn, default)
+        fallback = _resolve_default(fn, default, default_factory)
 
         @functools.wraps(fn)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> Result[object]:
@@ -204,16 +222,24 @@ def to_errors_async(*, default: None, cancel_as_error: bool = False) -> _AsyncEr
 def to_errors_async[T](*, default: T, cancel_as_error: bool = False) -> _AsyncErrorDecoratorWithDefault[T]: ...
 
 
+@overload
+def to_errors_async[T](
+    *, default_factory: Callable[[], T], cancel_as_error: bool = False
+) -> _AsyncErrorDecoratorWithDefault[T]: ...
+
+
 def to_errors_async(
     func: Callable[..., Awaitable[object]] | None = None,
     *,
     cancel_as_error: bool = False,
     default: object = _AUTO_DEFAULT,
+    default_factory: Callable[[], object] | None = None,
 ) -> Callable[..., object]:
     """Return async failures with the same defaults as to_errors. Cancellation propagates unless opted in."""
+    _validate_defaults(default, default_factory)
 
     def decorate[**P](fn: Callable[P, Awaitable[object]], /) -> _AsyncResult[object, P]:
-        fallback = _resolve_default(fn, default, awaiting=True)
+        fallback = _resolve_default(fn, default, default_factory, awaiting=True)
 
         @functools.wraps(fn)
         async def wrapped(*args: P.args, **kwargs: P.kwargs) -> Result[object]:
