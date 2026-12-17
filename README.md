@@ -89,7 +89,7 @@ assert is_(err, cause)
 
 ### Convert exceptions into error values
 
-`@to_errors` returns `(value, Nil)` on success. On exception, it uses the zero value of a supported return annotation: `False` for `bool`, `0` for `int`, `0.0` for `float`, `0j` for `complex`, `""` for `str`, and `b""` for `bytes`. Other annotations (including optional types), missing annotations, and annotations that cannot be resolved still give `(None, error)`.
+`@to_errors` returns `(value, Nil)` on success. On exception, it uses the zero value of a supported return annotation: `False` for `bool`, `0` for `int`, `0.0` for `float`, `0j` for `complex`, `""` for `str`, and `b""` for `bytes`. For `list`, `dict`, `set`, `frozenset`, `tuple`, and `bytearray`, it returns an empty container. Mutable automatic defaults are created fresh on each failure. Unsupported, optional, missing, or unresolvable annotations still give `(None, error)`.
 
 ```python
 from pygoerrors import Nil, to_errors
@@ -109,7 +109,7 @@ assert value == 0
 assert err.error() == "port out of range"
 ```
 
-For a function annotated with one of those built-in types, bare `@to_errors` is typed as `Result[T]`. This assumes the return annotation is available at runtime: if you pass a callable whose return type is known only to your type checker, use an explicit `default=` to guarantee the fallback. Other return types, including `T | None`, remain optional without an explicit default.
+For a function annotated with one of those built-in types, bare `@to_errors` is typed as `Result[T]`. This assumes the return annotation is available at runtime: if you pass a callable whose return type is known only to your type checker, use an explicit `default=` to guarantee the fallback. Container element types are preserved. A fixed-length tuple such as `tuple[int, str]` is typed as `tuple[int, str] | tuple[()]`, since the failure tuple is empty. Unsupported return types, including `T | None`, remain optional without an explicit default.
 
 Use `default=` to override the automatic value, or `default=None` to force `(None, error)`. Always check the error, even when the value looks valid.
 
@@ -129,7 +129,7 @@ assert count == 1
 assert err != Nil
 ```
 
-A successful `None` is not replaced: a function returning `str | None` still has an optional result with `default=""`. The configured decorator is typed from the default, so for a subclass instance or an empty container, annotate the default variable with the intended result type. Defaults are reused, not copied.
+A successful `None` is not replaced: a function returning `str | None` still has an optional result with `default=""`. The configured decorator is typed from the default, so for a subclass instance or an empty container, annotate the default variable with the intended result type. Explicit defaults are reused, not copied.
 
 #### Convert exceptions from async functions
 
