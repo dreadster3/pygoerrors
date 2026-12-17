@@ -166,7 +166,10 @@ from cachetools import TTLCache
 from pygoerrors import Nil, Result, cache_ok, new
 
 
-@cache_ok(cache=TTLCache(maxsize=128, ttl=60))
+port_cache: TTLCache[object, object] = TTLCache(maxsize=128, ttl=60)
+
+
+@cache_ok(cache=port_cache)
 def lookup_port(service: str) -> Result[int | None]:
     port = {"http": 80, "https": 443}.get(service)
     if port is None:
@@ -175,9 +178,14 @@ def lookup_port(service: str) -> Result[int | None]:
 
 
 assert lookup_port("https") == (443, Nil)
+assert len(port_cache) == 1
+port_cache.clear()
+assert not port_cache
 ```
 
-Use `cache={}` for an unbounded cache. Access to the default cache is synchronized, but concurrent misses can still run the function more than once. If threads share a custom cache, you are responsible for synchronizing access to it.
+Keep a reference to the mapping to invalidate entries on demand. Call `port_cache.clear()` to discard all cached results in that mapping; the next lookup recomputes the result. If multiple functions share the mapping, clearing it affects all of them.
+
+Use `cache={}` for an unbounded cache. Access to the default cache is synchronized, but concurrent misses can still run the function more than once. If threads share a custom cache, synchronize both calls to the decorated functions and direct changes to the mapping.
 
 See [`examples/`](examples/) for additional runnable scripts.
 
