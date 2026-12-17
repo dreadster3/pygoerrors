@@ -89,7 +89,7 @@ assert is_(err, cause)
 
 ### Convert exceptions into error values
 
-`@to_errors` returns `(value, Nil)` on success and `(None, error)` when the function raises an exception.
+`@to_errors` returns `(value, Nil)` on success. On exception, it uses the zero value of a supported return annotation: `False` for `bool`, `0` for `int`, `0.0` for `float`, `0j` for `complex`, `""` for `str`, and `b""` for `bytes`. Other annotations (including optional types), missing annotations, and annotations that cannot be resolved still give `(None, error)`.
 
 ```python
 from pygoerrors import Nil, to_errors
@@ -105,13 +105,35 @@ def parse_port(text: str) -> int:
 
 assert parse_port("8080") == (8080, Nil)
 value, err = parse_port("0")
-assert value is None
+assert value == 0
 assert err.error() == "port out of range"
 ```
 
+For a function annotated with one of those built-in types, bare `@to_errors` is typed as `Result[T]`. This assumes the return annotation is available at runtime: if you pass a callable whose return type is known only to your type checker, use an explicit `default=` to guarantee the fallback. Other return types, including `T | None`, remain optional without an explicit default.
+
+Use `default=` to override the automatic value, or `default=None` to force `(None, error)`. Always check the error, even when the value looks valid.
+
+```python
+from pygoerrors import Nil, Result, to_errors
+
+
+@to_errors(default=1)
+def parse_count(text: str) -> int:
+    return int(text)
+
+
+result: Result[int] = parse_count("3")
+assert result == (3, Nil)
+count, err = parse_count("invalid")
+assert count == 1
+assert err != Nil
+```
+
+A successful `None` is not replaced: a function returning `str | None` still has an optional result with `default=""`. The configured decorator is typed from the default, so for a subclass instance or an empty container, annotate the default variable with the intended result type. Defaults are reused, not copied.
+
 #### Convert exceptions from async functions
 
-Use `@to_errors_async` on an async function, then await the result. It converts ordinary exceptions into errors and lets task cancellation propagate by default. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
+Use `@to_errors_async` on an async function, then await the result. It uses the same automatic zero values and `default=` overrides as `@to_errors`. It converts ordinary exceptions into errors and lets task cancellation propagate by default. `@to_errors`, `@to_errors_iterable`, and `@cache_ok()` are synchronous adapters.
 
 ```python
 import asyncio
@@ -130,14 +152,14 @@ async def fetch_setting(key: str) -> str:
 async def main() -> None:
     assert await fetch_setting("host") == ("localhost", Nil)
     value, err = await fetch_setting("port")
-    assert value is None
+    assert value == ""
     assert err.error() == "unknown setting: port"
 
 
 asyncio.run(main())
 ```
 
-Use `@to_errors_async(cancel_as_error=True)` only when the caller expects cancellation as a result. It converts an `asyncio.CancelledError` caught by the running wrapper into `(None, new("task cancelled"))`. It cannot convert cancellation that occurs before the wrapper starts. Avoid this option with an enclosing `asyncio.timeout()` or `TaskGroup` if they need cancellation to propagate. The option does not clear the task's cancellation request count.
+Use `@to_errors_async(cancel_as_error=True)` only when the caller expects cancellation as a result. It converts an `asyncio.CancelledError` caught by the running wrapper into an error result with the same fallback value as an ordinary exception. It cannot convert cancellation that occurs before the wrapper starts. Avoid this option with an enclosing `asyncio.timeout()` or `TaskGroup` if they need cancellation to propagate. The option does not clear the task's cancellation request count.
 
 ### Keep items yielded before an error
 
