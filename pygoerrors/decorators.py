@@ -2,7 +2,7 @@ import functools
 from collections.abc import Callable, Iterable, MutableMapping
 from typing import Any
 
-from cachetools.keys import hashkey
+from cachetools.keys import typedkey
 
 from pygoerrors.errors import new
 from pygoerrors.helpers import Nil, NilType
@@ -62,7 +62,7 @@ def cache_ok[T: object, **P](
     Cache the result of a function if the result is not an error.
 
     Args:
-        cache: Optional cache mapping. Keys are scoped to each decorated function.
+        cache: Optional cache mapping. Keys are scoped to each function and distinguish argument types.
 
     Returns:
         Wrapped function
@@ -76,11 +76,10 @@ def cache_ok[T: object, **P](
 
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
-            key = hashkey(namespace, *args, **kwargs)  # type: ignore[arg-type]  # Cache arguments must be hashable.
-            try:
-                return mapping[key]
-            except KeyError:
-                pass
+            key = typedkey(namespace, *args, **kwargs)  # type: ignore[arg-type]  # Cache arguments must be hashable.
+            cached = mapping.get(key)
+            if cached is not None:
+                return cached
 
             result = func(*args, **kwargs)
             if isinstance(result[1], NilType):
