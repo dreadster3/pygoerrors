@@ -1,6 +1,6 @@
 [project]
 name = "pygoerrors"
-version = "0.2.2"
+version = "0.3.0"
 description = "Go like errors for Python"
 authors = [{ name = "dreadster3", email = "afonso.antunes@live.com.pt" }]
 license = "MIT"
