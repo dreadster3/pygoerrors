@@ -11,6 +11,7 @@ from collections.abc import (
 from contextlib import nullcontext
 from inspect import get_annotations, iscoroutinefunction, unwrap
 from threading import RLock
+from types import SimpleNamespace
 from typing import Any, Protocol, cast, get_args, get_origin, get_type_hints, overload
 
 from cachetools import LRUCache
@@ -45,7 +46,11 @@ def _resolve_default(
     try:
         annotation = get_annotations(func).get("return")
         if isinstance(annotation, str):
-            annotation = get_type_hints(func).get("return")
+            # Other annotations may refer to names imported only for type checking.
+            annotation = get_type_hints(
+                SimpleNamespace(__annotations__={"return": annotation}),
+                getattr(unwrap(func), "__globals__", None),
+            )["return"]
         if awaiting and not iscoroutinefunction(unwrap(func)):
             args = get_args(annotation) if get_origin(annotation) in (Awaitable, Coroutine) else ()
             annotation = args[-1] if args else None
