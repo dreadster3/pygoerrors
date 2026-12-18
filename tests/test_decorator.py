@@ -4,7 +4,7 @@ import asyncio
 import pickle
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Iterable, MutableMapping
-from typing import TYPE_CHECKING, Any, assert_type
+from typing import TYPE_CHECKING, Annotated, Any, assert_type
 
 import cachetools
 import pytest
@@ -70,7 +70,7 @@ def test_decorator_accepts_empty_call_and_direct_overrides() -> None:
     def fail() -> int:
         return some_function()
 
-    assert assert_type(fail(), pygoerrors.Result[int | None])[0] == 0
+    assert assert_type(fail(), pygoerrors.Result[int])[0] == 0
 
     with_value = pygoerrors.to_errors(some_function, default=1)
     with_factory = pygoerrors.to_errors(some_function, default_factory=lambda: 2)
@@ -85,7 +85,7 @@ def test_async_decorator_accepts_direct_options() -> None:
     automatic = pygoerrors.to_errors_async(cancel, cancel_as_error=True)
     with_factory = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default_factory=lambda: 3)
     with_value = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default=4)
-    assert assert_type(asyncio.run(automatic()), pygoerrors.Result[int | None])[0] == 0
+    assert assert_type(asyncio.run(automatic()), pygoerrors.Result[int])[0] == 0
     assert assert_type(asyncio.run(with_factory()), pygoerrors.Result[int])[0] == 3
     assert assert_type(asyncio.run(with_value()), pygoerrors.Result[int])[0] == 4
 
@@ -136,6 +136,7 @@ def test_decorator_uses_explicit_default() -> None:
     [
         (bool, False),
         (int, 0),
+        (Annotated[int, "marker"], 0),
         (float, 0.0),
         (complex, 0j),
         (str, ""),
@@ -158,6 +159,20 @@ def test_decorator_builtin_defaults(annotation: object, expected: object) -> Non
     value, err = pygoerrors.to_errors(fail)()
     assert value == expected
     assert type(value) is type(expected)
+    assert err.error() == "unavailable"
+
+
+class Rows(list[int]):
+    pass
+
+
+def test_decorator_does_not_invent_defaults_for_subclasses() -> None:
+    @pygoerrors.to_errors
+    def load() -> Rows:
+        raise ValueError("unavailable")
+
+    value, err = load()
+    assert value is None
     assert err.error() == "unavailable"
 
 
@@ -302,6 +317,18 @@ def test_async_decorator_defaults_use_the_awaited_type() -> None:
 
     value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[str])
     assert value == ""
+    assert err.error() == "unavailable"
+
+
+def test_async_decorator_uses_the_future_result_annotation() -> None:
+    @pygoerrors.to_errors_async
+    def lookup() -> asyncio.Future[int]:
+        future: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+        future.set_exception(ValueError("unavailable"))
+        return future
+
+    value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[int])
+    assert value == 0
     assert err.error() == "unavailable"
 
 

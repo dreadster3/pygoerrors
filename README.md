@@ -109,7 +109,7 @@ assert value == 0
 assert err.error() == "port out of range"
 ```
 
-For a function annotated with one of those built-in types, bare `@to_errors` is typed as `Result[T]`. This assumes the return annotation is available at runtime: if you pass a callable whose return type is known only to your type checker, use an explicit `default=` to guarantee the fallback. Container element types are preserved. A fixed-length tuple such as `tuple[int, str]` is typed as `tuple[int, str] | tuple[()]`, since the failure tuple is empty. Unsupported return types, including `T | None`, remain optional without an explicit default.
+With a supported runtime return annotation, `@to_errors` and `@to_errors_async` are typed with a non-optional value. Container element types are preserved. A fixed-length tuple such as `tuple[int, str]` is typed as `tuple[int, str] | tuple[()]`, since the failure tuple is empty. Static overloads cannot verify that a callable's annotation exists at runtime or names an exact built-in rather than a subclass. If the annotation is unavailable or uses an unsupported subtype, use `default=` or `default_factory=` to guarantee the fallback.
 
 Use `default=` to override the automatic value, or `default=None` to force `(None, error)`. Always check the error, even when the value looks valid.
 
