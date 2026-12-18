@@ -12,6 +12,7 @@ from contextlib import nullcontext
 from inspect import get_annotations, iscoroutinefunction, unwrap
 from threading import RLock
 from typing import Any, Protocol, cast, get_args, get_origin, get_type_hints, overload
+from uuid import uuid4
 
 from cachetools import LRUCache
 from cachetools.keys import typedkey
@@ -301,7 +302,7 @@ def cache_ok[T: object, **P](
     ) -> Callable[P, tuple[T, Error]]:
         mapping = cache if cache is not None else LRUCache(maxsize=128)
         guard = RLock() if cache is None else nullcontext()
-        namespace = object()
+        namespace = uuid4().hex
 
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
