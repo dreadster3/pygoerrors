@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import pickle
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Iterable, MutableMapping
 from typing import TYPE_CHECKING, Annotated, Any, assert_type
@@ -9,6 +10,40 @@ import cachetools
 import pytest
 
 import pygoerrors
+
+
+@pytest.mark.parametrize("compare_bytes", [False, True])
+def test_cache_ok_namespace_survives_serialization(compare_bytes: bool) -> None:
+    def roundtrip(key: object) -> object:
+        encoded = pickle.dumps(key)
+        return encoded if compare_bytes else pickle.loads(encoded)
+
+    class SerializingCache(dict[object, object]):
+        def get(self, key: object, default: Any = None) -> Any:
+            return super().get(roundtrip(key), default)
+
+        def __setitem__(self, key: object, value: object) -> None:
+            super().__setitem__(roundtrip(key), value)
+
+    cache = SerializingCache()
+    calls = 0
+
+    @pygoerrors.cache_ok(cache=cache)
+    def first() -> pygoerrors.Result[int]:
+        nonlocal calls
+        calls += 1
+        return 1, pygoerrors.Nil
+
+    @pygoerrors.cache_ok(cache=cache)
+    def second() -> pygoerrors.Result[int]:
+        nonlocal calls
+        calls += 1
+        return 2, pygoerrors.Nil
+
+    for _ in range(2):
+        assert first() == (1, pygoerrors.Nil)
+        assert second() == (2, pygoerrors.Nil)
+    assert calls == 2
 
 
 def some_function() -> int:
@@ -28,6 +63,31 @@ def test_decorator() -> None:
 
     assert result == 0
     assert err.error() == "some error"
+
+
+def test_decorator_accepts_empty_call_and_direct_overrides() -> None:
+    @pygoerrors.to_errors()
+    def fail() -> int:
+        return some_function()
+
+    assert assert_type(fail(), pygoerrors.Result[int | None])[0] == 0
+
+    with_value = pygoerrors.to_errors(some_function, default=1)
+    with_factory = pygoerrors.to_errors(some_function, default_factory=lambda: 2)
+    assert assert_type(with_value(), pygoerrors.Result[int])[0] == 1
+    assert assert_type(with_factory(), pygoerrors.Result[int])[0] == 2
+
+
+def test_async_decorator_accepts_direct_options() -> None:
+    async def cancel() -> int:
+        raise asyncio.CancelledError
+
+    automatic = pygoerrors.to_errors_async(cancel, cancel_as_error=True)
+    with_factory = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default_factory=lambda: 3)
+    with_value = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default=4)
+    assert assert_type(asyncio.run(automatic()), pygoerrors.Result[int | None])[0] == 0
+    assert assert_type(asyncio.run(with_factory()), pygoerrors.Result[int])[0] == 3
+    assert assert_type(asyncio.run(with_value()), pygoerrors.Result[int])[0] == 4
 
 
 def test_decorator_handles_unprintable_exception() -> None:
@@ -517,6 +577,22 @@ def test_cache_keys_distinguish_argument_types() -> None:
         assert type_name(True, other=1) == ("bool, int", pygoerrors.Nil)
         assert type_name(1, other=1.0) == ("int, float", pygoerrors.Nil)
     assert calls == 3
+
+
+@pytest.mark.parametrize("cache", [None, {}])
+def test_cache_ok_distinguishes_keyword_order(cache: MutableMapping[object, object] | None) -> None:
+    calls = 0
+
+    @pygoerrors.cache_ok(cache=cache)
+    def names(**fields: int) -> pygoerrors.Result[tuple[str, ...]]:
+        nonlocal calls
+        calls += 1
+        return tuple(fields), pygoerrors.Nil
+
+    for _ in range(2):
+        assert names(a=1, b=2) == (("a", "b"), pygoerrors.Nil)
+        assert names(b=2, a=1) == (("b", "a"), pygoerrors.Nil)
+    assert calls == 2
 
 
 def test_cache_ok_decorator_with_ttl() -> None:

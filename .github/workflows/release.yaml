@@ -50,6 +50,9 @@ jobs:
           version: '0.14.0'
           enable-cache: false
 
+      - name: Test release tag
+        run: uv run --locked pytest tests
+
       - name: Build
         run: uv build
 
