@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import pickle
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Iterable, MutableMapping
 from typing import TYPE_CHECKING, Any, assert_type
@@ -9,6 +10,40 @@ import cachetools
 import pytest
 
 import pygoerrors
+
+
+@pytest.mark.parametrize("compare_bytes", [False, True])
+def test_cache_ok_namespace_survives_serialization(compare_bytes: bool) -> None:
+    def roundtrip(key: object) -> object:
+        encoded = pickle.dumps(key)
+        return encoded if compare_bytes else pickle.loads(encoded)
+
+    class SerializingCache(dict[object, object]):
+        def get(self, key: object, default: Any = None) -> Any:
+            return super().get(roundtrip(key), default)
+
+        def __setitem__(self, key: object, value: object) -> None:
+            super().__setitem__(roundtrip(key), value)
+
+    cache = SerializingCache()
+    calls = 0
+
+    @pygoerrors.cache_ok(cache=cache)
+    def first() -> pygoerrors.Result[int]:
+        nonlocal calls
+        calls += 1
+        return 1, pygoerrors.Nil
+
+    @pygoerrors.cache_ok(cache=cache)
+    def second() -> pygoerrors.Result[int]:
+        nonlocal calls
+        calls += 1
+        return 2, pygoerrors.Nil
+
+    for _ in range(2):
+        assert first() == (1, pygoerrors.Nil)
+        assert second() == (2, pygoerrors.Nil)
+    assert calls == 2
 
 
 def some_function() -> int:
