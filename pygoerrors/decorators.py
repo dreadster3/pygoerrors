@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from typing import (
     Annotated,
     Any,
+    ForwardRef,
     Protocol,
     cast,
     get_args,
@@ -63,20 +64,25 @@ def _resolve_default(
         else:
             annotations = get_annotations(func)
         annotation = annotations.get("return")
-        if isinstance(annotation, str):
-            # Other annotations may refer to names imported only for type checking.
-            annotation = get_type_hints(
-                SimpleNamespace(__annotations__={"return": annotation}),
-                getattr(unwrap(func), "__globals__", None),
-            )["return"]
-        if get_origin(annotation) is Annotated:
-            annotation = get_args(annotation)[0]
-        if awaiting and not iscoroutinefunction(unwrap(func)):
-            args = get_args(annotation) if get_origin(annotation) in (Awaitable, Coroutine, Future, Task) else ()
-            annotation = args[-1] if args else None
-            if get_origin(annotation) is Annotated:
+        original = unwrap(func)
+        needs_awaited_type = awaiting and not iscoroutinefunction(original)
+        while True:
+            if isinstance(annotation, (str, ForwardRef)):
+                # Other annotations may refer to names imported only for type checking.
+                annotation = get_type_hints(
+                    SimpleNamespace(__annotations__={"return": annotation}),
+                    getattr(original, "__globals__", None),
+                    {param.__name__: param for param in getattr(original, "__type_params__", ())},
+                )["return"]
+            origin = get_origin(annotation) or annotation
+            if origin is Annotated:
                 annotation = get_args(annotation)[0]
-        origin = get_origin(annotation) or annotation
+            elif needs_awaited_type:
+                args = get_args(annotation) if origin in (Awaitable, Coroutine, Future, Task) else ()
+                annotation = args[-1] if args else None
+                needs_awaited_type = False
+            else:
+                break
     except Exception:  # noqa: BLE001 - Unresolvable annotations must not prevent decorating the function.
         origin = None
 
