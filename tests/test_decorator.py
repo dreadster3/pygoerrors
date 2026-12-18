@@ -65,6 +65,31 @@ def test_decorator() -> None:
     assert err.error() == "some error"
 
 
+def test_decorator_accepts_empty_call_and_direct_overrides() -> None:
+    @pygoerrors.to_errors()
+    def fail() -> int:
+        return some_function()
+
+    assert assert_type(fail(), pygoerrors.Result[int | None])[0] == 0
+
+    with_value = pygoerrors.to_errors(some_function, default=1)
+    with_factory = pygoerrors.to_errors(some_function, default_factory=lambda: 2)
+    assert assert_type(with_value(), pygoerrors.Result[int])[0] == 1
+    assert assert_type(with_factory(), pygoerrors.Result[int])[0] == 2
+
+
+def test_async_decorator_accepts_direct_options() -> None:
+    async def cancel() -> int:
+        raise asyncio.CancelledError
+
+    automatic = pygoerrors.to_errors_async(cancel, cancel_as_error=True)
+    with_factory = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default_factory=lambda: 3)
+    with_value = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default=4)
+    assert assert_type(asyncio.run(automatic()), pygoerrors.Result[int | None])[0] == 0
+    assert assert_type(asyncio.run(with_factory()), pygoerrors.Result[int])[0] == 3
+    assert assert_type(asyncio.run(with_value()), pygoerrors.Result[int])[0] == 4
+
+
 def test_decorator_handles_unprintable_exception() -> None:
     class UnprintableError(Exception):
         def __str__(self) -> str:

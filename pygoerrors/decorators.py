@@ -62,6 +62,16 @@ def _resolve_default(
     return next((factory for factory in _DEFAULT_FACTORIES if origin is factory), lambda: None)
 
 
+class _ErrorDecorator(Protocol):
+    @overload
+    def __call__[*Ts, **P](
+        self, func: Callable[P, tuple[*Ts]], /
+    ) -> Callable[P, Result[tuple[*Ts] | tuple[()] | None]]: ...
+
+    @overload
+    def __call__[T, **P](self, func: Callable[P, T], /) -> Callable[P, Result[T | None]]: ...
+
+
 class _ErrorDecoratorWithDefault[T](Protocol):
     @overload
     def __call__[**P](self, func: Callable[P, T], /) -> Callable[P, Result[T]]: ...
@@ -116,6 +126,20 @@ def to_errors[T](*, default: T) -> _ErrorDecoratorWithDefault[T]: ...
 
 @overload
 def to_errors[T](*, default_factory: Callable[[], T]) -> _ErrorDecoratorWithDefault[T]: ...
+
+
+@overload
+def to_errors() -> _ErrorDecorator: ...
+
+
+@overload
+def to_errors[T, D, **P](func: Callable[P, T], *, default: D) -> Callable[P, Result[T | D]]: ...
+
+
+@overload
+def to_errors[T, D, **P](
+    func: Callable[P, T], *, default_factory: Callable[[], D]
+) -> Callable[P, Result[T | D]]: ...
 
 
 def to_errors(
@@ -232,6 +256,30 @@ def to_errors_async[T](*, default: T, cancel_as_error: bool = False) -> _AsyncEr
 def to_errors_async[T](
     *, default_factory: Callable[[], T], cancel_as_error: bool = False
 ) -> _AsyncErrorDecoratorWithDefault[T]: ...
+
+
+@overload
+def to_errors_async[*Ts, **P](
+    func: Callable[P, Awaitable[tuple[*Ts]]], *, cancel_as_error: bool
+) -> _AsyncResult[tuple[*Ts] | tuple[()] | None, P]: ...
+
+
+@overload
+def to_errors_async[T, **P](
+    func: Callable[P, Awaitable[T]], *, cancel_as_error: bool
+) -> _AsyncResult[T | None, P]: ...
+
+
+@overload
+def to_errors_async[T, D, **P](
+    func: Callable[P, Awaitable[T]], *, default: D, cancel_as_error: bool = False
+) -> _AsyncResult[T | D, P]: ...
+
+
+@overload
+def to_errors_async[T, D, **P](
+    func: Callable[P, Awaitable[T]], *, default_factory: Callable[[], D], cancel_as_error: bool = False
+) -> _AsyncResult[T | D, P]: ...
 
 
 def to_errors_async(
