@@ -1,4 +1,5 @@
 import functools
+import sys
 from asyncio import CancelledError, Future, Task
 from collections.abc import (
     Awaitable,
@@ -33,6 +34,9 @@ from pygoerrors.helpers import Nil, NilType
 from pygoerrors.iterators import ErrorIterable
 from pygoerrors.protocols import Error, Result
 
+if sys.version_info >= (3, 14):
+    from annotationlib import Format
+
 _AUTO_DEFAULT = object()
 _DEFAULT_FACTORIES = (bool, int, float, complex, str, bytes, list, dict, set, frozenset, tuple, bytearray)
 
@@ -55,7 +59,11 @@ def _resolve_default(
         return lambda: default
 
     try:
-        annotation = get_annotations(func).get("return")
+        if sys.version_info >= (3, 14):
+            annotations = get_annotations(func, format=Format.FORWARDREF)
+        else:
+            annotations = get_annotations(func)
+        annotation = annotations.get("return")
         original = unwrap(func)
         needs_awaited_type = awaiting and not iscoroutinefunction(original)
         while True:
