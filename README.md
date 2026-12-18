@@ -282,6 +282,6 @@ Merging the release PR creates the version tag and GitHub release, then builds f
 One-time GitHub setup:
 
 1. In **Settings → Actions → General**, enable **Allow GitHub Actions to create and approve pull requests**.
-2. In **Settings → Environments → publish**, allow deployments from the `main` branch and keep the required reviewer. The workflow runs on `main` even though the package is built from the release tag. Keep the PyPI trusted publisher set to `release.yaml` and the `publish` environment.
+2. In **Settings → Environments → publish**, allow deployments from the `main` branch and keep the required reviewer. The workflow runs on `main`, checks out the release tag, and runs the locked tests before building and uploading the package. Keep the PyPI trusted publisher set to `release.yaml` and the `publish` environment.
 
 If publishing fails after the GitHub release is created, re-run the failed jobs in that release run instead of starting a new workflow run.
