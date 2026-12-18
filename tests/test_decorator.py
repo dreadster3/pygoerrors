@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import pickle
 from collections import Counter, defaultdict
-from collections.abc import Awaitable, Iterable, MutableMapping
+from collections.abc import Awaitable, Coroutine, Iterable, MutableMapping
+from inspect import markcoroutinefunction
 from typing import TYPE_CHECKING, Annotated, Any, assert_type
 
 import cachetools
@@ -329,6 +330,30 @@ def test_async_decorator_uses_the_future_result_annotation() -> None:
 
     value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[int])
     assert value == 0
+    assert err.error() == "unavailable"
+
+
+def test_async_decorator_defaults_use_the_marked_coroutine_result_type() -> None:
+    async def fail() -> str:
+        raise ValueError("unavailable")
+
+    @pygoerrors.to_errors_async
+    @markcoroutinefunction
+    def lookup() -> Coroutine[Any, Any, str]:
+        return fail()
+
+    value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[str])
+    assert value == ""
+    assert err.error() == "unavailable"
+
+
+def test_async_decorator_does_not_unwrap_native_async_return_annotations() -> None:
+    @pygoerrors.to_errors_async
+    async def lookup() -> Awaitable[str]:
+        raise ValueError("unavailable")
+
+    value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[Awaitable[str] | None])
+    assert value is None
     assert err.error() == "unavailable"
 
 

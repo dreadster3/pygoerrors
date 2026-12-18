@@ -10,9 +10,9 @@ from collections.abc import (
     MutableMapping,
 )
 from contextlib import nullcontext
-from inspect import get_annotations, iscoroutinefunction, unwrap
+from inspect import CO_COROUTINE, get_annotations, iscoroutinefunction, unwrap
 from threading import RLock
-from types import SimpleNamespace
+from types import FunctionType, MethodType, SimpleNamespace
 from typing import (
     Annotated,
     Any,
@@ -65,7 +65,13 @@ def _resolve_default(
             annotations = get_annotations(func)
         annotation = annotations.get("return")
         original = unwrap(func)
-        needs_awaited_type = awaiting and not iscoroutinefunction(original)
+        needs_awaited_type = False
+        if awaiting:
+            if isinstance(original, (FunctionType, MethodType)):
+                # markcoroutinefunction changes the predicate, not what the annotation describes.
+                needs_awaited_type = not (original.__code__.co_flags & CO_COROUTINE)
+            else:
+                needs_awaited_type = not iscoroutinefunction(original)
         while True:
             if isinstance(annotation, (str, ForwardRef)):
                 # Other annotations may refer to names imported only for type checking.
