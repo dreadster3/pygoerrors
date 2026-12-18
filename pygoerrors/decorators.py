@@ -57,9 +57,11 @@ def _resolve_default(
         annotation = get_annotations(func).get("return")
         if isinstance(annotation, str):
             # Other annotations may refer to names imported only for type checking.
+            original = unwrap(func)
             annotation = get_type_hints(
                 SimpleNamespace(__annotations__={"return": annotation}),
-                getattr(unwrap(func), "__globals__", None),
+                getattr(original, "__globals__", None),
+                {param.__name__: param for param in getattr(original, "__type_params__", ())},
             )["return"]
         if get_origin(annotation) is Annotated:
             annotation = get_args(annotation)[0]
