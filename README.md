@@ -109,7 +109,7 @@ assert value == 0
 assert err.error() == "port out of range"
 ```
 
-For a function annotated with one of those built-in types, bare `@to_errors` is typed as `Result[T]`. This assumes the return annotation is available at runtime: if you pass a callable whose return type is known only to your type checker, use an explicit `default=` to guarantee the fallback. Container element types are preserved. A fixed-length tuple such as `tuple[int, str]` is typed as `tuple[int, str] | tuple[()]`, since the failure tuple is empty. Unsupported return types, including `T | None`, remain optional without an explicit default.
+Without an explicit override, the result type includes `None`: a type checker cannot guarantee that the callable has a supported runtime annotation. Container element types are preserved. A fixed-length tuple such as `tuple[int, str]` also includes the empty tuple as a possible failure value. Use `default=` or `default_factory=` when you need a guaranteed fallback.
 
 Use `default=` to override the automatic value, or `default=None` to force `(None, error)`. Always check the error, even when the value looks valid.
 

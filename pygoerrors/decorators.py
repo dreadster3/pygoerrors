@@ -1,5 +1,5 @@
 import functools
-from asyncio import CancelledError
+from asyncio import CancelledError, Future, Task
 from collections.abc import (
     Awaitable,
     Callable,
@@ -11,7 +11,16 @@ from collections.abc import (
 from contextlib import nullcontext
 from inspect import get_annotations, iscoroutinefunction, unwrap
 from threading import RLock
-from typing import Any, Protocol, cast, get_args, get_origin, get_type_hints, overload
+from typing import (
+    Annotated,
+    Any,
+    Protocol,
+    cast,
+    get_args,
+    get_origin,
+    get_type_hints,
+    overload,
+)
 
 from cachetools import LRUCache
 from cachetools.keys import typedkey
@@ -46,9 +55,13 @@ def _resolve_default(
         annotation = get_annotations(func).get("return")
         if isinstance(annotation, str):
             annotation = get_type_hints(func).get("return")
+        if get_origin(annotation) is Annotated:
+            annotation = get_args(annotation)[0]
         if awaiting and not iscoroutinefunction(unwrap(func)):
-            args = get_args(annotation) if get_origin(annotation) in (Awaitable, Coroutine) else ()
+            args = get_args(annotation) if get_origin(annotation) in (Awaitable, Coroutine, Future, Task) else ()
             annotation = args[-1] if args else None
+            if get_origin(annotation) is Annotated:
+                annotation = get_args(annotation)[0]
         origin = get_origin(annotation) or annotation
     except Exception:  # noqa: BLE001 - Unresolvable annotations must not prevent decorating the function.
         origin = None
@@ -73,27 +86,7 @@ class _ErrorDecoratorWithNone(Protocol):
 
 
 @overload
-def to_errors[T: (bool, int, float, complex, str, bytes, bytearray), **P](func: Callable[P, T]) -> Callable[P, Result[T]]: ...
-
-
-@overload
-def to_errors[E, **P](func: Callable[P, list[E]]) -> Callable[P, Result[list[E]]]: ...
-
-
-@overload
-def to_errors[K, V, **P](func: Callable[P, dict[K, V]]) -> Callable[P, Result[dict[K, V]]]: ...
-
-
-@overload
-def to_errors[E, **P](func: Callable[P, set[E]]) -> Callable[P, Result[set[E]]]: ...
-
-
-@overload
-def to_errors[E, **P](func: Callable[P, frozenset[E]]) -> Callable[P, Result[frozenset[E]]]: ...
-
-
-@overload
-def to_errors[*Ts, **P](func: Callable[P, tuple[*Ts]]) -> Callable[P, Result[tuple[*Ts] | tuple[()]]]: ...
+def to_errors[*Ts, **P](func: Callable[P, tuple[*Ts]]) -> Callable[P, Result[tuple[*Ts] | tuple[()] | None]]: ...
 
 
 @overload
@@ -145,24 +138,7 @@ type _AsyncResult[T, **P] = Callable[P, Coroutine[Any, Any, Result[T]]]
 
 class _AsyncErrorDecorator(Protocol):
     @overload
-    def __call__[T: (bool, int, float, complex, str, bytes, bytearray), **P](
-        self, func: Callable[P, Awaitable[T]], /
-    ) -> _AsyncResult[T, P]: ...
-
-    @overload
-    def __call__[E, **P](self, func: Callable[P, Awaitable[list[E]]], /) -> _AsyncResult[list[E], P]: ...
-
-    @overload
-    def __call__[K, V, **P](self, func: Callable[P, Awaitable[dict[K, V]]], /) -> _AsyncResult[dict[K, V], P]: ...
-
-    @overload
-    def __call__[E, **P](self, func: Callable[P, Awaitable[set[E]]], /) -> _AsyncResult[set[E], P]: ...
-
-    @overload
-    def __call__[E, **P](self, func: Callable[P, Awaitable[frozenset[E]]], /) -> _AsyncResult[frozenset[E], P]: ...
-
-    @overload
-    def __call__[*Ts, **P](self, func: Callable[P, Awaitable[tuple[*Ts]]], /) -> _AsyncResult[tuple[*Ts] | tuple[()], P]: ...
+    def __call__[*Ts, **P](self, func: Callable[P, Awaitable[tuple[*Ts]]], /) -> _AsyncResult[tuple[*Ts] | tuple[()] | None, P]: ...
 
     @overload
     def __call__[T, **P](self, func: Callable[P, Awaitable[T]], /) -> _AsyncResult[T | None, P]: ...
@@ -181,29 +157,7 @@ class _AsyncErrorDecoratorWithNone(Protocol):
 
 
 @overload
-def to_errors_async[T: (bool, int, float, complex, str, bytes, bytearray), **P](
-    func: Callable[P, Awaitable[T]],
-) -> _AsyncResult[T, P]: ...
-
-
-@overload
-def to_errors_async[E, **P](func: Callable[P, Awaitable[list[E]]]) -> _AsyncResult[list[E], P]: ...
-
-
-@overload
-def to_errors_async[K, V, **P](func: Callable[P, Awaitable[dict[K, V]]]) -> _AsyncResult[dict[K, V], P]: ...
-
-
-@overload
-def to_errors_async[E, **P](func: Callable[P, Awaitable[set[E]]]) -> _AsyncResult[set[E], P]: ...
-
-
-@overload
-def to_errors_async[E, **P](func: Callable[P, Awaitable[frozenset[E]]]) -> _AsyncResult[frozenset[E], P]: ...
-
-
-@overload
-def to_errors_async[*Ts, **P](func: Callable[P, Awaitable[tuple[*Ts]]]) -> _AsyncResult[tuple[*Ts] | tuple[()], P]: ...
+def to_errors_async[*Ts, **P](func: Callable[P, Awaitable[tuple[*Ts]]]) -> _AsyncResult[tuple[*Ts] | tuple[()] | None, P]: ...
 
 
 @overload
