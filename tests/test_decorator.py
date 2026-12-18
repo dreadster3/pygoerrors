@@ -492,6 +492,22 @@ def test_cache_keys_distinguish_argument_types() -> None:
     assert calls == 3
 
 
+@pytest.mark.parametrize("cache", [None, {}])
+def test_cache_ok_distinguishes_keyword_order(cache: MutableMapping[object, object] | None) -> None:
+    calls = 0
+
+    @pygoerrors.cache_ok(cache=cache)
+    def names(**fields: int) -> pygoerrors.Result[tuple[str, ...]]:
+        nonlocal calls
+        calls += 1
+        return tuple(fields), pygoerrors.Nil
+
+    for _ in range(2):
+        assert names(a=1, b=2) == (("a", "b"), pygoerrors.Nil)
+        assert names(b=2, a=1) == (("b", "a"), pygoerrors.Nil)
+    assert calls == 2
+
+
 def test_cache_ok_decorator_with_ttl() -> None:
     calls = 0
     now = 0

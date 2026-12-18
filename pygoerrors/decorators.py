@@ -294,7 +294,7 @@ def cache_ok[T: object, **P](
 
     Args:
         cache: Optional mutable mapping. Defaults to a 128-entry LRU cache per function.
-            Keys are scoped to each function and distinguish argument types.
+            Keys are scoped to each function and distinguish argument types and keyword order.
             Arguments must be hashable. Only access to the default cache is synchronized.
 
     Returns:
@@ -312,6 +312,7 @@ def cache_ok[T: object, **P](
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> tuple[T, Error]:
             key = typedkey(
                 namespace,
+                tuple(kwargs),
                 *cast(tuple[Hashable, ...], args),
                 **cast(dict[str, Hashable], kwargs),
             )
