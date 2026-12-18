@@ -59,7 +59,7 @@ def generator() -> Iterable[int]:
 def test_decorator() -> None:
     wrapped = pygoerrors.to_errors(some_function)
 
-    result, err = assert_type(wrapped(), pygoerrors.Result[int | None])
+    result, err = assert_type(wrapped(), pygoerrors.Result[int])
 
     assert result == 0
     assert err.error() == "some error"
@@ -70,7 +70,7 @@ def test_decorator_accepts_empty_call_and_direct_overrides() -> None:
     def fail() -> int:
         return some_function()
 
-    assert assert_type(fail(), pygoerrors.Result[int | None])[0] == 0
+    assert assert_type(fail(), pygoerrors.Result[int])[0] == 0
 
     with_value = pygoerrors.to_errors(some_function, default=1)
     with_factory = pygoerrors.to_errors(some_function, default_factory=lambda: 2)
@@ -85,7 +85,7 @@ def test_async_decorator_accepts_direct_options() -> None:
     automatic = pygoerrors.to_errors_async(cancel, cancel_as_error=True)
     with_factory = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default_factory=lambda: 3)
     with_value = pygoerrors.to_errors_async(cancel, cancel_as_error=True, default=4)
-    assert assert_type(asyncio.run(automatic()), pygoerrors.Result[int | None])[0] == 0
+    assert assert_type(asyncio.run(automatic()), pygoerrors.Result[int])[0] == 0
     assert assert_type(asyncio.run(with_factory()), pygoerrors.Result[int])[0] == 3
     assert assert_type(asyncio.run(with_value()), pygoerrors.Result[int])[0] == 4
 
@@ -112,11 +112,11 @@ def test_decorator_scalar_result() -> None:
         return a // b
 
     value, err = div(10, 2)
-    assert assert_type(value, int | None) == 5
+    assert assert_type(value, int) == 5
     assert err is pygoerrors.Nil
 
     value, err = div(10, 0)
-    assert assert_type(value, int | None) == 0
+    assert assert_type(value, int) == 0
     assert err.error() == "division by zero"
 
 
@@ -171,7 +171,7 @@ def test_decorator_does_not_invent_defaults_for_subclasses() -> None:
     def load() -> Rows:
         raise ValueError("unavailable")
 
-    value, err = assert_type(load(), pygoerrors.Result[Rows | None])
+    value, err = load()
     assert value is None
     assert err.error() == "unavailable"
 
@@ -198,8 +198,7 @@ def test_decorator_creates_a_fresh_list_for_each_failure() -> None:
     def load() -> list[int]:
         raise ValueError("unavailable")
 
-    first, _ = assert_type(load(), pygoerrors.Result[list[int] | None])
-    assert first is not None
+    first, _ = assert_type(load(), pygoerrors.Result[list[int]])
     first.append(1)
     second, err = load()
     assert second == []
@@ -214,7 +213,7 @@ def test_decorator_preserves_fixed_tuple_or_returns_empty_tuple() -> None:
         return 1, "ok"
 
     assert load(fail=False) == ((1, "ok"), pygoerrors.Nil)
-    value, err = assert_type(load(fail=True), pygoerrors.Result[tuple[int, str] | tuple[()] | None])
+    value, err = assert_type(load(fail=True), pygoerrors.Result[tuple[int, str] | tuple[()]])
     assert value == ()
     assert err.error() == "unavailable"
 
@@ -303,7 +302,7 @@ def test_async_decorator_converts_exceptions_after_await() -> None:
         return len(key)
 
     assert asyncio.run(lookup("host")) == (4, pygoerrors.Nil)
-    value, err = assert_type(asyncio.run(lookup("host", missing=True)), pygoerrors.Result[int | None])
+    value, err = assert_type(asyncio.run(lookup("host", missing=True)), pygoerrors.Result[int])
     assert value == 0
     assert err.error() == "host"
 
@@ -316,7 +315,7 @@ def test_async_decorator_defaults_use_the_awaited_type() -> None:
     def lookup() -> Awaitable[str]:
         return fail()
 
-    value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[str | None])
+    value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[str])
     assert value == ""
     assert err.error() == "unavailable"
 
@@ -328,7 +327,9 @@ def test_async_decorator_uses_the_future_result_annotation() -> None:
         future.set_exception(ValueError("unavailable"))
         return future
 
-    assert asyncio.run(lookup())[0] == 0
+    value, err = assert_type(asyncio.run(lookup()), pygoerrors.Result[int])
+    assert value == 0
+    assert err.error() == "unavailable"
 
 
 def test_async_decorator_creates_a_fresh_dict_for_each_failure() -> None:
@@ -336,8 +337,7 @@ def test_async_decorator_creates_a_fresh_dict_for_each_failure() -> None:
     async def load() -> dict[str, int]:
         raise ValueError("unavailable")
 
-    first, _ = assert_type(asyncio.run(load()), pygoerrors.Result[dict[str, int] | None])
-    assert first is not None
+    first, _ = assert_type(asyncio.run(load()), pygoerrors.Result[dict[str, int]])
     first["changed"] = 1
     second, err = asyncio.run(load())
     assert second == {}
@@ -391,7 +391,7 @@ def test_async_decorator_can_return_cancellation_as_an_error(default: int) -> No
         task = asyncio.create_task(wait(value=42))
         await started.wait()
         task.cancel()
-        value, err = assert_type(await task, pygoerrors.Result[int | None])
+        value, err = assert_type(await task, pygoerrors.Result[int])
         assert value == default
         assert err.error() == "task cancelled"
 
