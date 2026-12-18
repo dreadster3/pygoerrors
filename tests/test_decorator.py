@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Iterable, MutableMapping
-from typing import Any, assert_type
+from typing import TYPE_CHECKING, Any, assert_type
 
 import cachetools
 import pytest
@@ -99,6 +99,23 @@ def test_decorator_builtin_defaults(annotation: object, expected: object) -> Non
     assert value == expected
     assert type(value) is type(expected)
     assert err.error() == "unavailable"
+
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def test_automatic_defaults_ignore_unresolved_parameter_annotations() -> None:
+    @pygoerrors.to_errors
+    def load(path: Path | None) -> int:
+        raise ValueError("unavailable")
+
+    @pygoerrors.to_errors_async
+    async def load_async(path: Path | None) -> int:
+        raise ValueError("unavailable")
+
+    assert load(None)[0] == 0
+    assert asyncio.run(load_async(None))[0] == 0
 
 
 def test_decorator_creates_a_fresh_list_for_each_failure() -> None:
